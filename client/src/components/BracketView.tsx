@@ -75,7 +75,7 @@ function TeamSlot({
 }) {
   const name = teamId ? (team?.name ?? "TBD") : "TBD";
   const username = team?.members?.[0]?.username ?? null;
-  const avatarUrl = team?.teamLogoUrl ?? team?.members?.[0]?.avatarUrl ?? null;
+  const avatarUrl = team?.teamLogoUrl ?? null;
   const initials = team
     ? team.name.split(" ").map((w) => w[0]).join("").toUpperCase().slice(0, 2)
     : "?";

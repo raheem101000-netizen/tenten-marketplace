@@ -145,7 +145,7 @@ export default function StandingsTable({ teams, isEditable = false, tournamentId
   });
 
   const getTeamAvatar = (team: TeamWithMembers): string | null => {
-    return team.teamLogoUrl || (team.members?.[0]?.avatarUrl ?? null);
+    return team.teamLogoUrl ?? null;
   };
 
   const getTeamInitials = (team: TeamWithMembers): string => {
