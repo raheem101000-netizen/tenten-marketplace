@@ -1292,13 +1292,18 @@ export default function TournamentDashboardChannel({ serverId, canManage = false
                             }`}
                           data-testid={`button-match-${match.id}`}
                         >
-                          <div className="flex flex-col gap-2">
+                          <div className="relative flex flex-col gap-2">
+                            {(match as any).matchNote && (
+                              <span className="absolute top-0 right-0 text-[10px] text-muted-foreground leading-tight max-w-[45%] truncate text-right">
+                                {(match as any).matchNote}
+                              </span>
+                            )}
                             <div className="flex items-center gap-2">
                               <Avatar className="h-7 w-7 flex-shrink-0">
                                 {t1.logoUrl && <AvatarImage src={t1.logoUrl} alt={t1.name} />}
                                 <AvatarFallback className="text-[9px] bg-primary/10 text-primary">{t1.initials}</AvatarFallback>
                               </Avatar>
-                              <div className="min-w-0">
+                              <div className="min-w-0 pr-[48%]">
                                 <div className="font-semibold text-sm truncate">{t1.name}</div>
                                 {t1.username && <div className="text-xs text-muted-foreground truncate">@{t1.username}</div>}
                               </div>
