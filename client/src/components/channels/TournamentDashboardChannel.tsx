@@ -652,7 +652,7 @@ export default function TournamentDashboardChannel({ serverId, canManage = false
       ? selectedTournamentMatches.filter((m: any) => m.team1Id && m.team2Id)
       : selectedTournamentMatches;
 
-    if (isOrganizer) return withConfirmedPlayers;
+    if (isOrganizer) return [...withConfirmedPlayers].sort((a: any, b: any) => (a.round ?? 0) - (b.round ?? 0));
 
     const fmt = selectedTournament.format;
     const isLeague = fmt === 'league' || fmt === 'round_robin';

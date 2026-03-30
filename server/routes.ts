@@ -2758,6 +2758,18 @@ export async function registerRoutes(app: Express): Promise<Server> {
         // --- League match generation (gradual, max 2 matches per pair) ---
         // Applies to both 'league' and 'round_robin' formats.
         const { eq } = await import("drizzle-orm");
+        const { messageThreads } = await import("../shared/schema.js");
+
+        // Round Robin only: delete all existing match chats and reset pair tracker
+        // so each Generate Matches press replaces the previous round with a fresh one.
+        if (tournament.format === 'round_robin') {
+          const matchesToDelete = await storage.getMatchesByTournament(tournament.id);
+          for (const m of matchesToDelete) {
+            await db.delete(messageThreads).where(eq(messageThreads.matchId, m.id));
+            await storage.deleteMatch(m.id);
+          }
+          await db.delete(leaguePairTracker).where(eq(leaguePairTracker.tournamentId, tournament.id));
+        }
 
         // Load existing pair tracker records for this tournament
         const existingPairs = await db.select().from(leaguePairTracker)
