@@ -50,6 +50,7 @@ export async function runStartupMigrations(): Promise<void> {
     await pool.query("CREATE INDEX IF NOT EXISTS idx_matches_prev_match1 ON matches(prev_match1_id)");
     await pool.query("CREATE INDEX IF NOT EXISTS idx_matches_prev_match2 ON matches(prev_match2_id)");
     await pool.query("ALTER TABLE matches ADD COLUMN IF NOT EXISTS scheduled_date TIMESTAMPTZ");
+    await pool.query("ALTER TABLE matches ADD COLUMN IF NOT EXISTS match_note TEXT");
     console.log("[DB] Startup migrations complete.");
   } catch (err) {
     // Log but don't crash — the app can still serve requests for old brackets

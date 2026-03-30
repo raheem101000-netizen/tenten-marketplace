@@ -75,6 +75,7 @@ export const matches = pgTable("matches", {
   matchStatus: text("match_status").default("PENDING"),
   matchType: text("match_type", { enum: ["auto", "manual"] }).default("auto"),
   scheduledDate: timestamp("scheduled_date"),
+  matchNote: text("match_note"),
 }, (table) => [
   index("idx_matches_tournament_id").on(table.tournamentId),
   index("idx_matches_status").on(table.status),

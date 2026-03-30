@@ -96,6 +96,8 @@ export default function TournamentDashboardChannel({ serverId, canManage = false
   const [expandedParticipantId, setExpandedParticipantId] = useState<string | null>(null);
   const [isEditingScheduledDate, setIsEditingScheduledDate] = useState(false);
   const [scheduledDateInput, setScheduledDateInput] = useState("");
+  const [isEditingMatchNote, setIsEditingMatchNote] = useState(false);
+  const [matchNoteInput, setMatchNoteInput] = useState("");
   const { toast } = useToast();
   const { user } = useAuth();
 
@@ -651,9 +653,12 @@ export default function TournamentDashboardChannel({ serverId, canManage = false
       : selectedTournamentMatches;
 
     if (isOrganizer) {
-      // Hide resolved matches from previous rounds when a newer round has been generated.
-      // Resolved chats are archived in the DB — not deleted — just not shown in the list.
       if (withConfirmedPlayers.length === 0) return [];
+      // SE: show all confirmed matches — rounds fill in automatically (no explicit Generate press),
+      // so we never apply round-based hiding; individual resolution must not hide anything.
+      if (selectedTournament.format === 'single_elimination') return withConfirmedPlayers;
+      // Non-SE (RR / Swiss): hide resolved matches from previous rounds only when the organiser
+      // has explicitly generated a new round (maxRound increases on Generate Matches press).
       const maxRound = Math.max(...withConfirmedPlayers.map((m: any) => m.round ?? 0));
       return withConfirmedPlayers.filter((m: any) => !m.winnerId || m.round === maxRound);
     }
@@ -1043,6 +1048,37 @@ export default function TournamentDashboardChannel({ serverId, canManage = false
               showMatchChat && selectedMatch ? (
                 // Full match chat view with back button
                 <div className="space-y-3 min-h-[600px] flex flex-col">
+                  {/* Match note — free-text, very top */}
+                  <div className="flex items-center gap-2 text-sm border-b pb-2">
+                    {isOrganizer && isEditingMatchNote ? (
+                      <input
+                        className="flex-1 text-sm border rounded px-2 py-1 bg-background text-foreground outline-none focus:ring-1 focus:ring-primary"
+                        value={matchNoteInput}
+                        placeholder="Add a match note or schedule..."
+                        onChange={(e) => setMatchNoteInput(e.target.value)}
+                        onBlur={() => {
+                          setIsEditingMatchNote(false);
+                          apiRequest('PATCH', `/api/matches/${selectedMatch.id}`, { matchNote: matchNoteInput.trim() || null })
+                            .then(() => queryClient.invalidateQueries({ queryKey: [`/api/tournaments/${selectedTournamentId}/matches`] }))
+                            .catch((err: any) => toast({ title: "Error", description: err.message, variant: "destructive" }));
+                        }}
+                        onKeyDown={(e) => { if (e.key === 'Enter') e.currentTarget.blur(); if (e.key === 'Escape') setIsEditingMatchNote(false); }}
+                        autoFocus
+                      />
+                    ) : (
+                      <span
+                        className={`flex-1 ${isOrganizer ? "cursor-pointer hover:text-foreground transition-colors" : ""} ${!(selectedMatch as any).matchNote ? "text-muted-foreground/60 italic text-xs" : "text-foreground"}`}
+                        onClick={() => {
+                          if (!isOrganizer) return;
+                          setMatchNoteInput((selectedMatch as any).matchNote || "");
+                          setIsEditingMatchNote(true);
+                        }}
+                        title={isOrganizer ? "Click to edit note" : undefined}
+                      >
+                        {(selectedMatch as any).matchNote || (isOrganizer ? "Add a match note or schedule..." : "")}
+                      </span>
+                    )}
+                  </div>
                   {/* Scheduled date bar — above everything */}
                   {(() => {
                     const rawDate = (selectedMatch as any).scheduledDate;
@@ -1090,7 +1126,7 @@ export default function TournamentDashboardChannel({ serverId, canManage = false
                     <Button
                       variant="outline"
                       size="sm"
-                      onClick={() => { setShowMatchChat(false); setIsEditingScheduledDate(false); }}
+                      onClick={() => { setShowMatchChat(false); setIsEditingScheduledDate(false); setIsEditingMatchNote(false); }}
                       data-testid="button-back-to-fixtures"
                       className="flex items-center gap-2"
                     >
