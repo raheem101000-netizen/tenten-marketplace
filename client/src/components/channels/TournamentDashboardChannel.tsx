@@ -2110,6 +2110,7 @@ function EditTournamentDialog({ open, onOpenChange, tournament, onSubmit }: Edit
   const [paymentInstructions, setPaymentInstructions] = useState("");
   const [totalTeams, setTotalTeams] = useState("-1");
   const [isPublic, setIsPublic] = useState(true);
+  const [format, setFormat] = useState("single_elimination");
 
   useEffect(() => {
     if (tournament && open) {
@@ -2129,6 +2130,7 @@ function EditTournamentDialog({ open, onOpenChange, tournament, onSubmit }: Edit
       setPaymentInstructions(tournament.paymentInstructions || "");
       setTotalTeams(String(tournament.totalTeams || -1));
       setIsPublic(tournament.visibility !== "private");
+      setFormat((tournament as any).format || "single_elimination");
     }
   }, [tournament, open]);
 
@@ -2161,6 +2163,7 @@ function EditTournamentDialog({ open, onOpenChange, tournament, onSubmit }: Edit
       paymentInstructions: paymentInstructions.trim() || null,
       totalTeams: parseInt(totalTeams) || -1,
       visibility: isPublic ? "public" : "private",
+      format,
     });
   };
 
@@ -2192,6 +2195,19 @@ function EditTournamentDialog({ open, onOpenChange, tournament, onSubmit }: Edit
               onChange={(e) => setGame(e.target.value)}
               data-testid="input-edit-tournament-game"
             />
+          </div>
+          <div className="space-y-2">
+            <Label htmlFor="edit-format">Tournament Format</Label>
+            <Select value={format} onValueChange={setFormat}>
+              <SelectTrigger id="edit-format" data-testid="select-edit-tournament-format">
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="single_elimination">Single Elimination</SelectItem>
+                <SelectItem value="round_robin">Round Robin</SelectItem>
+                <SelectItem value="swiss">Swiss</SelectItem>
+              </SelectContent>
+            </Select>
           </div>
           <PosterUploadField
             label="Tournament Poster"
