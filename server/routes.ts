@@ -1773,7 +1773,11 @@ export async function registerRoutes(app: Express): Promise<Server> {
           // Look up team profile logo via the first member's registration
           const firstMemberUserId = membersWithUserInfo[0]?.userId;
           const reg = firstMemberUserId ? userIdToRegistration.get(firstMemberUserId) : undefined;
-          const teamProfile = reg?.teamProfileId ? await storage.getTeamProfile(reg.teamProfileId) : undefined;
+          let teamProfile = reg?.teamProfileId ? await storage.getTeamProfile(reg.teamProfileId) : undefined;
+          if (!teamProfile && firstMemberUserId) {
+            const ownerProfiles = await storage.getTeamProfilesByOwner(firstMemberUserId);
+            teamProfile = ownerProfiles[0];
+          }
 
           return {
             ...team,

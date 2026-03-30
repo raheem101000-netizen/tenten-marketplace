@@ -189,7 +189,6 @@ function SingleEliminationBracket({
   const totalW = totalRounds * COL_W;
 
   const teamMap = new Map(teams.map((t) => [t.id, t]));
-  const matchMap = new Map(matches.map((m) => [m.id, m]));
 
   function getTeam(id: string | null | undefined): TeamWithMembers | undefined {
     if (!id) return undefined;
@@ -203,41 +202,29 @@ function SingleEliminationBracket({
   for (const match of matches) {
     if (match.round < 2) continue;
 
+    const r = match.round;
     const mIdx = match.matchIndex ?? 0;
-    const colX = (match.round - 1) * COL_W;   // left edge of this match's card
-    const midX = colX - GAP_W / 2;             // vertical spine x
-    const feederRightX = colX - GAP_W;         // right edge of feeder cards
+    const hasF1 = !!match.prevMatch1Id;
+    const hasF2 = !!match.prevMatch2Id;
 
-    const mCY = cY(match.round, mIdx);
+    // Both-BYE match: both teams pre-filled, no R1 matches feed it
+    if (!hasF1 && !hasF2) continue;
 
-    // feeder1: team1 slot (upper)
-    const f1Match = match.prevMatch1Id ? matchMap.get(match.prevMatch1Id) : null;
-    const y1 = f1Match
-      ? cY(f1Match.round, f1Match.matchIndex ?? 0)
-      : byeY(mIdx, "team1");
+    const colX = (r - 1) * COL_W;   // left edge of this match's card
+    const midX = colX - GAP_W / 2;  // vertical spine x
+    const feederRightX = colX - GAP_W;
 
-    // feeder2: team2 slot (lower)
-    const f2Match = match.prevMatch2Id ? matchMap.get(match.prevMatch2Id) : null;
-    const y2 = f2Match
-      ? cY(f2Match.round, f2Match.matchIndex ?? 0)
-      : byeY(mIdx, "team2");
+    const mCY = cY(r, mIdx);
 
-    // Only draw if at least one real feeder exists
-    if (!f1Match && !f2Match) continue;
+    // Use formula-based positions — no matchMap lookup needed
+    const y1 = hasF1 ? cY(r - 1, mIdx * 2) : byeY(mIdx, "team1");
+    const y2 = hasF2 ? cY(r - 1, mIdx * 2 + 1) : byeY(mIdx, "team2");
 
     const key = match.id;
 
-    // Horizontal stub from real feeder1 card to midX
-    if (f1Match) {
-      connectors.push(<HLine key={`h1-${key}`} x={feederRightX} y={y1} w={GAP_W / 2} />);
-    }
-    // Horizontal stub from real feeder2 card to midX
-    if (f2Match) {
-      connectors.push(<HLine key={`h2-${key}`} x={feederRightX} y={y2} w={GAP_W / 2} />);
-    }
-    // Vertical spine from y1 to y2 at midX
+    if (hasF1) connectors.push(<HLine key={`h1-${key}`} x={feederRightX} y={y1} w={GAP_W / 2} />);
+    if (hasF2) connectors.push(<HLine key={`h2-${key}`} x={feederRightX} y={y2} w={GAP_W / 2} />);
     connectors.push(<VLine key={`v-${key}`} x={midX} y1={y1} y2={y2} />);
-    // Horizontal from midX to current match
     connectors.push(<HLine key={`hm-${key}`} x={midX} y={mCY} w={GAP_W / 2} />);
   }
 
