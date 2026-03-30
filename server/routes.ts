@@ -2760,15 +2760,15 @@ export async function registerRoutes(app: Express): Promise<Server> {
         const { eq } = await import("drizzle-orm");
         const { messageThreads } = await import("../shared/schema.js");
 
-        // Round Robin only: delete all existing match chats and reset pair tracker
-        // so each Generate Matches press replaces the previous round with a fresh one.
+        // Round Robin only: delete all existing match chats (UI cleanup) before creating
+        // the new round. The league_pair_tracker is intentionally NOT touched here —
+        // it must persist so the system remembers how many times each pair has played.
         if (tournament.format === 'round_robin') {
           const matchesToDelete = await storage.getMatchesByTournament(tournament.id);
           for (const m of matchesToDelete) {
             await db.delete(messageThreads).where(eq(messageThreads.matchId, m.id));
             await storage.deleteMatch(m.id);
           }
-          await db.delete(leaguePairTracker).where(eq(leaguePairTracker.tournamentId, tournament.id));
         }
 
         // Load existing pair tracker records for this tournament
