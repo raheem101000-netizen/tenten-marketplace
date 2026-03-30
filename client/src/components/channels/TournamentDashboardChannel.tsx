@@ -94,6 +94,8 @@ export default function TournamentDashboardChannel({ serverId, canManage = false
   const [profileModalOpen, setProfileModalOpen] = useState(false);
   const [expandedRegistrationId, setExpandedRegistrationId] = useState<string | null>(null);
   const [expandedParticipantId, setExpandedParticipantId] = useState<string | null>(null);
+  const [isEditingScheduledDate, setIsEditingScheduledDate] = useState(false);
+  const [scheduledDateInput, setScheduledDateInput] = useState("");
   const { toast } = useToast();
   const { user } = useAuth();
 
@@ -498,7 +500,11 @@ export default function TournamentDashboardChannel({ serverId, canManage = false
     onSuccess: (result: any) => {
       queryClient.invalidateQueries({ queryKey: [`/api/tournaments/${selectedTournamentId}/matches`] });
       if (result?.matchCount === 0) {
-        toast({ title: "All Matches Completed", description: "Every player pair has played their maximum of 2 matches." });
+        if (result?.hasPendingMatches) {
+          toast({ title: "Cannot Generate Matches", description: "Cannot generate new matches — there are still unresolved matches from the current round. Please resolve all pending matches before generating the next round.", variant: "destructive" });
+        } else {
+          toast({ title: "All Matches Completed", description: "Every player pair has played their maximum of 2 matches." });
+        }
       } else {
         toast({ title: "Matches Generated", description: "Tournament matches have been created successfully!" });
       }
@@ -644,7 +650,13 @@ export default function TournamentDashboardChannel({ serverId, canManage = false
       ? selectedTournamentMatches.filter((m: any) => m.team1Id && m.team2Id)
       : selectedTournamentMatches;
 
-    if (isOrganizer) return withConfirmedPlayers;
+    if (isOrganizer) {
+      // Hide resolved matches from previous rounds when a newer round has been generated.
+      // Resolved chats are archived in the DB — not deleted — just not shown in the list.
+      if (withConfirmedPlayers.length === 0) return [];
+      const maxRound = Math.max(...withConfirmedPlayers.map((m: any) => m.round ?? 0));
+      return withConfirmedPlayers.filter((m: any) => !m.winnerId || m.round === maxRound);
+    }
 
     const fmt = selectedTournament.format;
     const isLeague = fmt === 'league' || fmt === 'round_robin';
@@ -1031,11 +1043,54 @@ export default function TournamentDashboardChannel({ serverId, canManage = false
               showMatchChat && selectedMatch ? (
                 // Full match chat view with back button
                 <div className="space-y-3 min-h-[600px] flex flex-col">
+                  {/* Scheduled date bar — above everything */}
+                  {(() => {
+                    const rawDate = (selectedMatch as any).scheduledDate;
+                    const formatted = rawDate
+                      ? new Date(rawDate).toLocaleDateString('en-GB', { day: 'numeric', month: 'long', year: 'numeric' })
+                        + ', '
+                        + new Date(rawDate).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' })
+                      : null;
+                    return (
+                      <div className="flex items-center gap-2 text-xs text-muted-foreground border-b pb-2">
+                        {isOrganizer && isEditingScheduledDate ? (
+                          <input
+                            type="datetime-local"
+                            className="text-xs border rounded px-1 py-0.5 bg-background text-foreground"
+                            value={scheduledDateInput}
+                            onChange={(e) => setScheduledDateInput(e.target.value)}
+                            onBlur={() => {
+                              setIsEditingScheduledDate(false);
+                              const val = scheduledDateInput ? new Date(scheduledDateInput).toISOString() : null;
+                              apiRequest('PATCH', `/api/matches/${selectedMatch.id}`, { scheduledDate: val })
+                                .then(() => queryClient.invalidateQueries({ queryKey: [`/api/tournaments/${selectedTournamentId}/matches`] }))
+                                .catch((err: any) => toast({ title: "Error", description: err.message, variant: "destructive" }));
+                            }}
+                            onKeyDown={(e) => { if (e.key === 'Enter') e.currentTarget.blur(); if (e.key === 'Escape') { setIsEditingScheduledDate(false); } }}
+                            autoFocus
+                          />
+                        ) : (
+                          <span
+                            className={isOrganizer ? "cursor-pointer hover:text-foreground transition-colors" : ""}
+                            onClick={() => {
+                              if (!isOrganizer) return;
+                              const rawDate = (selectedMatch as any).scheduledDate;
+                              setScheduledDateInput(rawDate ? new Date(rawDate).toISOString().slice(0, 16) : "");
+                              setIsEditingScheduledDate(true);
+                            }}
+                            title={isOrganizer ? "Click to set scheduled date" : undefined}
+                          >
+                            {formatted ? `Scheduled: ${formatted}` : "No date scheduled yet."}
+                          </span>
+                        )}
+                      </div>
+                    );
+                  })()}
                   <div className="flex items-center gap-3 border-b pb-3 sticky top-0 bg-background z-20">
                     <Button
                       variant="outline"
                       size="sm"
-                      onClick={() => setShowMatchChat(false)}
+                      onClick={() => { setShowMatchChat(false); setIsEditingScheduledDate(false); }}
                       data-testid="button-back-to-fixtures"
                       className="flex items-center gap-2"
                     >
@@ -1197,6 +1252,42 @@ export default function TournamentDashboardChannel({ serverId, canManage = false
               ) : (
                 // Grid of match fixture cards
                 <div className="space-y-3">
+                  {isOrganizer && (
+                    <div className="flex items-center gap-2 flex-wrap pb-1">
+                      {selectedTournament.format === 'single_elimination'
+                        && selectedTournamentMatches.filter((m: any) => m.matchType !== 'manual').length === 0 && (
+                        <Button
+                          size="sm"
+                          onClick={() => generateFixturesMutation.mutate()}
+                          disabled={generateFixturesMutation.isPending}
+                          data-testid="button-initialize-bracket"
+                        >
+                          <Trophy className="h-4 w-4 mr-2" />
+                          {generateFixturesMutation.isPending ? "Initializing..." : "Initialize Bracket"}
+                        </Button>
+                      )}
+                      {selectedTournament.format !== 'single_elimination' && (
+                        <Button
+                          size="sm"
+                          onClick={() => generateFixturesMutation.mutate()}
+                          disabled={generateFixturesMutation.isPending}
+                          data-testid="button-generate-matches"
+                        >
+                          <Trophy className="h-4 w-4 mr-2" />
+                          {generateFixturesMutation.isPending ? "Generating..." : "Generate Matches"}
+                        </Button>
+                      )}
+                      <Button
+                        size="sm"
+                        variant="outline"
+                        onClick={() => setIsCreateMatchDialogOpen(true)}
+                        data-testid="button-create-custom-match"
+                      >
+                        <Plus className="h-4 w-4 mr-2" />
+                        Create Manual Match
+                      </Button>
+                    </div>
+                  )}
                   {visibleMatchChatList.length === 0 ? (
                     <Card className="p-8">
                       <p className="text-center text-muted-foreground text-sm">
@@ -1439,72 +1530,9 @@ export default function TournamentDashboardChannel({ serverId, canManage = false
             {isOrganizer ? (
               registrations.filter(r => r.status === 'approved').length > 0 ? (
                 <div className="space-y-4">
-                  {selectedTournament.format === 'single_elimination' && selectedTournamentMatches.filter((m: any) => m.matchType !== 'manual').length === 0 && (() => {
-                    const approvedCount = registrations.filter(r => r.status === 'approved').length;
-                    const isPowerOf2 = approvedCount >= 2 && (approvedCount & (approvedCount - 1)) === 0;
-                    const lower = approvedCount >= 2 ? Math.pow(2, Math.floor(Math.log2(approvedCount))) : 2;
-                    const upper = lower * 2;
-                    const toRemove = approvedCount - lower;
-                    const toAdd = upper - approvedCount;
-                    return (
-                      <div className="flex flex-col gap-4 p-4 border rounded-lg bg-card/50">
-                        <h3 className="font-semibold text-sm">Knockout Bracket</h3>
-                        <p className="text-xs text-muted-foreground">
-                          Generate the bracket once. Match chats will open automatically as each round's players are confirmed.
-                        </p>
-                        {approvedCount >= 2 && !isPowerOf2 && (
-                          <p className="text-xs text-destructive">
-                            You have {approvedCount} participants. Brackets require a power of 2 ({lower} or {upper}). Remove {toRemove} participant{toRemove !== 1 ? 's' : ''} or add {toAdd} more.
-                          </p>
-                        )}
-                        <Button
-                          onClick={() => generateFixturesMutation.mutate()}
-                          disabled={generateFixturesMutation.isPending}
-                          data-testid="button-initialize-bracket"
-                        >
-                          {generateFixturesMutation.isPending ? "Initializing..." : "Initialize Bracket"}
-                        </Button>
-                      </div>
-                    );
-                  })()}
-                  {selectedTournament.format !== 'single_elimination' && (
-                    <div className="flex flex-col gap-4 p-4 border rounded-lg bg-card/50">
-                      <h3 className="font-semibold text-sm">Match Generation</h3>
-                      <div className="flex gap-2 items-end">
-                        <div className="w-36 space-y-2">
-                          <Label htmlFor="roundName">Round Name (Optional)</Label>
-                          <Input
-                            id="roundName"
-                            placeholder="e.g. Round 1"
-                            value={roundName}
-                            onChange={(e) => setRoundName(e.target.value)}
-                          />
-                        </div>
-                        <Button
-                          onClick={() => generateFixturesMutation.mutate()}
-                          disabled={generateFixturesMutation.isPending || registrations.filter(r => r.status === 'approved').length < 2}
-                          data-testid="button-generate-matches"
-                        >
-                          {generateFixturesMutation.isPending ? "Generating..." : "Generate Matches"}
-                        </Button>
-                      </div>
-                    </div>
-                  )}
-
-                  <div className="flex items-center justify-between">
-                    <Button
-                      variant="outline"
-                      size="sm"
-                      onClick={() => setIsCreateMatchDialogOpen(true)}
-                      data-testid="button-create-custom-match"
-                    >
-                      <Plus className="h-4 w-4 mr-2" />
-                      Create Manual Match
-                    </Button>
-                    <p className="text-sm text-muted-foreground">
-                      {registrations.filter(r => r.status === 'approved').length} participant{registrations.filter(r => r.status === 'approved').length !== 1 ? 's' : ''}
-                    </p>
-                  </div>
+                  <p className="text-sm text-muted-foreground">
+                    {registrations.filter(r => r.status === 'approved').length} participant{registrations.filter(r => r.status === 'approved').length !== 1 ? 's' : ''}
+                  </p>
                   <div className="space-y-2">
                     {registrations.filter(r => r.status === 'approved').map((reg) => {
                       const headerValue = reg.teamName || "Unknown Team";

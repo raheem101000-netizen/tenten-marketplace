@@ -2842,6 +2842,17 @@ export async function registerRoutes(app: Express): Promise<Server> {
             }
           }
         }
+
+        // If generation produced nothing but there are busy (unresolved) players,
+        // tell the client the real reason rather than "all matches completed".
+        if (generatedMatches.length === 0 && busyTeamIds.size > 0) {
+          return res.status(200).json({
+            message: "Pending matches blocking generation",
+            matchCount: 0,
+            matches: [],
+            hasPendingMatches: true,
+          });
+        }
       } else {
         return res.status(400).json({ error: "Unknown tournament format" });
       }
