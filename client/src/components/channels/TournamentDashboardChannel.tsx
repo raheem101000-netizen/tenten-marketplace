@@ -3,6 +3,7 @@ import { Trophy, Plus, ArrowLeft, Calendar, Users as UsersIcon, Medal, Star, Awa
 import { Button } from "@/components/ui/button";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { Badge } from "@/components/ui/badge";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
@@ -747,6 +748,15 @@ export default function TournamentDashboardChannel({ serverId, canManage = false
     return { username: reg?.userUsername || null, avatar: reg?.userAvatar || null };
   };
 
+  const getTeamDisplayInfo = (teamId: string | null | undefined): { name: string; username: string | null; logoUrl: string | null; initials: string } => {
+    if (!teamId) return { name: 'TBD', username: null, logoUrl: null, initials: '?' };
+    const team = selectedTournamentTeams.find(t => t.id === teamId) as any;
+    if (!team) return { name: 'TBD', username: null, logoUrl: null, initials: '?' };
+    const username = team.members?.[0]?.username || null;
+    const initials = team.name.split(' ').map((w: string) => w[0]).join('').toUpperCase().slice(0, 2) || '?';
+    return { name: team.name, username, logoUrl: team.teamLogoUrl || null, initials };
+  };
+
   if (isLoading) {
     return (
       <div className="flex items-center justify-center h-64">
@@ -1033,35 +1043,39 @@ export default function TournamentDashboardChannel({ serverId, canManage = false
                       <span>Back to Fixtures</span>
                     </Button>
                     {(() => {
-                      const user1 = getUserInfoByTeamId(selectedMatch.team1Id);
-                      const user2 = getUserInfoByTeamId(selectedMatch.team2Id);
-                      const winner = getUserInfoByTeamId(selectedMatch.winnerId);
+                      const t1 = getTeamDisplayInfo(selectedMatch.team1Id);
+                      const t2 = getTeamDisplayInfo(selectedMatch.team2Id);
+                      const winner = getTeamDisplayInfo(selectedMatch.winnerId);
                       return (
-                        <div className="flex-1">
-                          <div className="flex items-center gap-2">
-                            <div className="flex items-center gap-1">
-                              {user1.avatar && (
-                                <img src={user1.avatar} alt={user1.username || ''} className="w-6 h-6 rounded-full object-cover" />
-                              )}
-                              <span className="text-primary font-semibold">@{user1.username || 'Player 1'}</span>
+                        <div className="flex-1 min-w-0">
+                          <div className="flex items-center gap-2 flex-wrap">
+                            <div className="flex items-center gap-1.5">
+                              <Avatar className="h-6 w-6 flex-shrink-0">
+                                {t1.logoUrl && <AvatarImage src={t1.logoUrl} alt={t1.name} />}
+                                <AvatarFallback className="text-[9px] bg-primary/10 text-primary">{t1.initials}</AvatarFallback>
+                              </Avatar>
+                              <div>
+                                <div className="font-semibold text-sm leading-tight">{t1.name}</div>
+                                {t1.username && <div className="text-xs text-muted-foreground leading-tight">@{t1.username}</div>}
+                              </div>
                             </div>
-                            <span className="text-muted-foreground">vs</span>
-                            <div className="flex items-center gap-1">
-                              {user2.avatar && (
-                                <img src={user2.avatar} alt={user2.username || ''} className="w-6 h-6 rounded-full object-cover" />
-                              )}
-                              <span className="text-primary font-semibold">@{user2.username || 'Player 2'}</span>
+                            <span className="text-muted-foreground text-xs">vs</span>
+                            <div className="flex items-center gap-1.5">
+                              <Avatar className="h-6 w-6 flex-shrink-0">
+                                {t2.logoUrl && <AvatarImage src={t2.logoUrl} alt={t2.name} />}
+                                <AvatarFallback className="text-[9px] bg-primary/10 text-primary">{t2.initials}</AvatarFallback>
+                              </Avatar>
+                              <div>
+                                <div className="font-semibold text-sm leading-tight">{t2.name}</div>
+                                {t2.username && <div className="text-xs text-muted-foreground leading-tight">@{t2.username}</div>}
+                              </div>
                             </div>
                           </div>
-                          <p className="text-xs text-muted-foreground">
+                          <p className="text-xs text-muted-foreground mt-0.5">
                             {selectedMatch.roundName || `Round ${selectedMatch.round}`} • Status: {selectedMatch.status}
                             {selectedMatch.winnerId && (
                               <span className="inline-flex items-center gap-1 ml-1">
-                                • Winner:
-                                {winner.avatar && (
-                                  <img src={winner.avatar} alt={winner.username || ''} className="w-4 h-4 rounded-full object-cover inline" />
-                                )}
-                                <span className="text-primary">@{winner.username || 'Unknown'}</span>
+                                • Winner: <span className="text-primary font-medium">{winner.name}</span>
                               </span>
                             )}
                           </p>
@@ -1171,8 +1185,8 @@ export default function TournamentDashboardChannel({ serverId, canManage = false
                         matchId={selectedMatch.id}
                         winnerId={selectedMatch.winnerId}
                         tournamentId={selectedTournamentId}
-                        team1Name={`@${getUsernameByTeamId(selectedMatch.team1Id) || 'Player 1'}`}
-                        team2Name={`@${getUsernameByTeamId(selectedMatch.team2Id) || 'Player 2'}`}
+                        team1Name={getTeamDisplayInfo(selectedMatch.team1Id).name}
+                        team2Name={getTeamDisplayInfo(selectedMatch.team2Id).name}
                         team1Id={selectedMatch.team1Id || ''}
                         team2Id={selectedMatch.team2Id || ''}
                         canManage={isOrganizer}
@@ -1196,9 +1210,9 @@ export default function TournamentDashboardChannel({ serverId, canManage = false
                   )}
                   <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
                     {visibleMatchChatList.map((match) => {
-                      const user1 = getUserInfoByTeamId(match.team1Id);
-                      const user2 = getUserInfoByTeamId(match.team2Id);
-                      const winnerInfo = getUserInfoByTeamId(match.winnerId);
+                      const t1 = getTeamDisplayInfo(match.team1Id);
+                      const t2 = getTeamDisplayInfo(match.team2Id);
+                      const winnerInfo = getTeamDisplayInfo(match.winnerId);
                       return (
                         <button
                           key={match.id}
@@ -1216,17 +1230,25 @@ export default function TournamentDashboardChannel({ serverId, canManage = false
                         >
                           <div className="flex flex-col gap-2">
                             <div className="flex items-center gap-2">
-                              {user1.avatar && (
-                                <img src={user1.avatar} alt={user1.username || ''} className="w-6 h-6 rounded-full object-cover flex-shrink-0" />
-                              )}
-                              <span className="font-semibold text-sm text-primary truncate">@{user1.username || 'Player 1'}</span>
+                              <Avatar className="h-7 w-7 flex-shrink-0">
+                                {t1.logoUrl && <AvatarImage src={t1.logoUrl} alt={t1.name} />}
+                                <AvatarFallback className="text-[9px] bg-primary/10 text-primary">{t1.initials}</AvatarFallback>
+                              </Avatar>
+                              <div className="min-w-0">
+                                <div className="font-semibold text-sm truncate">{t1.name}</div>
+                                {t1.username && <div className="text-xs text-muted-foreground truncate">@{t1.username}</div>}
+                              </div>
                             </div>
                             <div className="text-xs text-muted-foreground text-center">vs</div>
                             <div className="flex items-center gap-2">
-                              {user2.avatar && (
-                                <img src={user2.avatar} alt={user2.username || ''} className="w-6 h-6 rounded-full object-cover flex-shrink-0" />
-                              )}
-                              <span className="font-semibold text-sm text-primary truncate">@{user2.username || 'Player 2'}</span>
+                              <Avatar className="h-7 w-7 flex-shrink-0">
+                                {t2.logoUrl && <AvatarImage src={t2.logoUrl} alt={t2.name} />}
+                                <AvatarFallback className="text-[9px] bg-primary/10 text-primary">{t2.initials}</AvatarFallback>
+                              </Avatar>
+                              <div className="min-w-0">
+                                <div className="font-semibold text-sm truncate">{t2.name}</div>
+                                {t2.username && <div className="text-xs text-muted-foreground truncate">@{t2.username}</div>}
+                              </div>
                             </div>
                           </div>
                           <div className="text-xs text-muted-foreground text-center mt-3 pt-2 border-t">{match.roundName || `Round ${match.round}`}</div>
@@ -1236,11 +1258,7 @@ export default function TournamentDashboardChannel({ serverId, canManage = false
                           <div className="text-xs text-center mt-1">
                             {match.winnerId ? (
                               <div className="font-semibold text-green-600 dark:text-green-400 flex items-center justify-center gap-1">
-                                Winner:
-                                {winnerInfo.avatar && (
-                                  <img src={winnerInfo.avatar} alt={winnerInfo.username || ''} className="w-4 h-4 rounded-full object-cover" />
-                                )}
-                                @{winnerInfo.username || 'Unknown'}
+                                Winner: {winnerInfo.name}
                               </div>
                             ) : (
                               <div className="text-muted-foreground">{match.status}</div>
