@@ -652,16 +652,7 @@ export default function TournamentDashboardChannel({ serverId, canManage = false
       ? selectedTournamentMatches.filter((m: any) => m.team1Id && m.team2Id)
       : selectedTournamentMatches;
 
-    if (isOrganizer) {
-      if (withConfirmedPlayers.length === 0) return [];
-      // SE: show all confirmed matches — rounds fill in automatically (no explicit Generate press),
-      // so we never apply round-based hiding; individual resolution must not hide anything.
-      if (selectedTournament.format === 'single_elimination') return withConfirmedPlayers;
-      // Non-SE (RR / Swiss): hide resolved matches from previous rounds only when the organiser
-      // has explicitly generated a new round (maxRound increases on Generate Matches press).
-      const maxRound = Math.max(...withConfirmedPlayers.map((m: any) => m.round ?? 0));
-      return withConfirmedPlayers.filter((m: any) => !m.winnerId || m.round === maxRound);
-    }
+    if (isOrganizer) return withConfirmedPlayers;
 
     const fmt = selectedTournament.format;
     const isLeague = fmt === 'league' || fmt === 'round_robin';
