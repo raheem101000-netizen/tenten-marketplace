@@ -1,5 +1,6 @@
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
+import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import MatchCard from "./MatchCard";
 import type { Match, Team } from "@shared/schema";
 
@@ -26,11 +27,11 @@ interface BracketViewProps {
 
 // ── Layout constants ───────────────────────────────────────────────────────────
 
-const CARD_W = 152;   // match card width (px)
-const CARD_H = 50;    // match card height (px) — 2 rows × 25px
+const CARD_W = 168;   // match card width (px)
+const CARD_H = 66;    // match card height (px) — 2 rows × 33px (avatar + name + username)
 const GAP_W  = 32;    // connector gap between columns (px)
 const COL_W  = CARD_W + GAP_W;  // total column stride
-const UNIT_H = 68;    // vertical space per R1 bracket slot (px)
+const UNIT_H = 84;    // vertical space per R1 bracket slot (px)
 const LABEL_H = 26;   // round label row height (px)
 
 // ── Position helpers ───────────────────────────────────────────────────────────
@@ -59,15 +60,60 @@ function roundLabel(round: number, totalRounds: number): string {
 
 // ── Slot card ──────────────────────────────────────────────────────────────────
 
+function TeamSlot({
+  team,
+  teamId,
+  score,
+  isWinner,
+  hasBorderBottom,
+}: {
+  team?: TeamWithMembers;
+  teamId?: string | null;
+  score?: number | null;
+  isWinner: boolean;
+  hasBorderBottom: boolean;
+}) {
+  const name = teamId ? (team?.name ?? "TBD") : "TBD";
+  const username = team?.members?.[0]?.username ?? null;
+  const avatarUrl = team?.teamLogoUrl ?? team?.members?.[0]?.avatarUrl ?? null;
+  const initials = team
+    ? team.name.split(" ").map((w) => w[0]).join("").toUpperCase().slice(0, 2)
+    : "?";
+
+  return (
+    <div
+      className={`flex-1 flex items-center gap-1.5 px-2 min-w-0 ${
+        hasBorderBottom ? "border-b border-border/30" : ""
+      } ${isWinner ? "bg-primary/5" : ""}`}
+    >
+      <Avatar className="w-5 h-5 shrink-0">
+        {avatarUrl && <AvatarImage src={avatarUrl} alt={name} />}
+        <AvatarFallback className="text-[8px] bg-primary/10 text-primary">{initials}</AvatarFallback>
+      </Avatar>
+      <div className="min-w-0 flex-1">
+        <div className={`text-[11px] leading-tight truncate ${isWinner ? "font-semibold text-primary" : "text-foreground/85"}`}>
+          {name}
+        </div>
+        {username && (
+          <div className="text-[9px] leading-tight text-muted-foreground/70 truncate">@{username}</div>
+        )}
+      </div>
+      {isWinner && score != null && (
+        <span className="text-[10px] font-mono tabular-nums shrink-0 text-primary">{score}</span>
+      )}
+    </div>
+  );
+}
+
 function SlotCard({
   match,
-  team1Name,
-  team2Name,
+  team1,
+  team2,
   onClick,
 }: {
   match: Match;
-  team1Name: string;
-  team2Name: string;
+  team1?: TeamWithMembers;
+  team2?: TeamWithMembers;
   onClick?: () => void;
 }) {
   const won1 = !!match.winnerId && match.winnerId === match.team1Id;
@@ -82,28 +128,20 @@ function SlotCard({
         clickable ? "cursor-pointer hover:border-primary/50 hover:bg-accent/30" : ""
       } ${match.winnerId ? "border-border/60" : "border-border/40"}`}
     >
-      {/* Team 1 row */}
-      <div
-        className={`flex-1 flex items-center px-2 border-b border-border/30 text-xs truncate ${
-          won1 ? "font-semibold text-primary bg-primary/5" : "text-foreground/80"
-        }`}
-      >
-        <span className="truncate">{team1Name}</span>
-        {won1 && match.team1Score != null && (
-          <span className="ml-auto pl-1 font-mono tabular-nums shrink-0">{match.team1Score}</span>
-        )}
-      </div>
-      {/* Team 2 row */}
-      <div
-        className={`flex-1 flex items-center px-2 text-xs truncate ${
-          won2 ? "font-semibold text-primary bg-primary/5" : "text-foreground/80"
-        }`}
-      >
-        <span className="truncate">{team2Name}</span>
-        {won2 && match.team2Score != null && (
-          <span className="ml-auto pl-1 font-mono tabular-nums shrink-0">{match.team2Score}</span>
-        )}
-      </div>
+      <TeamSlot
+        team={team1}
+        teamId={match.team1Id}
+        score={match.team1Score}
+        isWinner={won1}
+        hasBorderBottom
+      />
+      <TeamSlot
+        team={team2}
+        teamId={match.team2Id}
+        score={match.team2Score}
+        isWinner={won2}
+        hasBorderBottom={false}
+      />
     </div>
   );
 }
@@ -113,7 +151,7 @@ function SlotCard({
 function HLine({ x, y, w }: { x: number; y: number; w: number }) {
   return (
     <div
-      className="absolute bg-border/50"
+      className="absolute bg-muted-foreground/60"
       style={{ left: x, top: LABEL_H + y - 0.5, width: w, height: 1 }}
     />
   );
@@ -125,7 +163,7 @@ function VLine({ x, y1, y2 }: { x: number; y1: number; y2: number }) {
   if (h < 1) return null;
   return (
     <div
-      className="absolute bg-border/50"
+      className="absolute bg-muted-foreground/60"
       style={{ left: x - 0.5, top: LABEL_H + top, width: 1, height: h }}
     />
   );
@@ -153,9 +191,9 @@ function SingleEliminationBracket({
   const teamMap = new Map(teams.map((t) => [t.id, t]));
   const matchMap = new Map(matches.map((m) => [m.id, m]));
 
-  function teamName(id: string | null | undefined, fallback = "TBD"): string {
-    if (!id) return fallback;
-    return teamMap.get(id)?.name ?? fallback;
+  function getTeam(id: string | null | undefined): TeamWithMembers | undefined {
+    if (!id) return undefined;
+    return teamMap.get(id);
   }
 
   // ── Connectors ──────────────────────────────────────────────────────────────
@@ -238,8 +276,8 @@ function SingleEliminationBracket({
       <div key={match.id} style={{ position: "absolute", left: x, top, width: CARD_W }}>
         <SlotCard
           match={match}
-          team1Name={teamName(match.team1Id)}
-          team2Name={teamName(match.team2Id)}
+          team1={getTeam(match.team1Id)}
+          team2={getTeam(match.team2Id)}
           onClick={isClickable ? () => onMatchClick!(match.id) : undefined}
         />
       </div>
