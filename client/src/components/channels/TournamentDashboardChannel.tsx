@@ -1039,85 +1039,11 @@ export default function TournamentDashboardChannel({ serverId, canManage = false
               showMatchChat && selectedMatch ? (
                 // Full match chat view with back button
                 <div className="space-y-3 min-h-[600px] flex flex-col">
-                  {/* Match note — free-text, very top */}
-                  <div className="flex items-center gap-2 text-sm border-b pb-2">
-                    {isOrganizer && isEditingMatchNote ? (
-                      <input
-                        className="flex-1 text-sm border rounded px-2 py-1 bg-background text-foreground outline-none focus:ring-1 focus:ring-primary"
-                        value={matchNoteInput}
-                        placeholder="Add a match note or schedule..."
-                        onChange={(e) => setMatchNoteInput(e.target.value)}
-                        onBlur={() => {
-                          setIsEditingMatchNote(false);
-                          apiRequest('PATCH', `/api/matches/${selectedMatch.id}`, { matchNote: matchNoteInput.trim() || null })
-                            .then(() => queryClient.invalidateQueries({ queryKey: [`/api/tournaments/${selectedTournamentId}/matches`] }))
-                            .catch((err: any) => toast({ title: "Error", description: err.message, variant: "destructive" }));
-                        }}
-                        onKeyDown={(e) => { if (e.key === 'Enter') e.currentTarget.blur(); if (e.key === 'Escape') setIsEditingMatchNote(false); }}
-                        autoFocus
-                      />
-                    ) : (
-                      <span
-                        className={`flex-1 ${isOrganizer ? "cursor-pointer hover:text-foreground transition-colors" : ""} ${!(selectedMatch as any).matchNote ? "text-muted-foreground/60 italic text-xs" : "text-foreground"}`}
-                        onClick={() => {
-                          if (!isOrganizer) return;
-                          setMatchNoteInput((selectedMatch as any).matchNote || "");
-                          setIsEditingMatchNote(true);
-                        }}
-                        title={isOrganizer ? "Click to edit note" : undefined}
-                      >
-                        {(selectedMatch as any).matchNote || (isOrganizer ? "Add a match note or schedule..." : "")}
-                      </span>
-                    )}
-                  </div>
-                  {/* Scheduled date bar — above everything */}
-                  {(() => {
-                    const rawDate = (selectedMatch as any).scheduledDate;
-                    const formatted = rawDate
-                      ? new Date(rawDate).toLocaleDateString('en-GB', { day: 'numeric', month: 'long', year: 'numeric' })
-                        + ', '
-                        + new Date(rawDate).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' })
-                      : null;
-                    return (
-                      <div className="flex items-center gap-2 text-xs text-muted-foreground border-b pb-2">
-                        {isOrganizer && isEditingScheduledDate ? (
-                          <input
-                            type="datetime-local"
-                            className="text-xs border rounded px-1 py-0.5 bg-background text-foreground"
-                            value={scheduledDateInput}
-                            onChange={(e) => setScheduledDateInput(e.target.value)}
-                            onBlur={() => {
-                              setIsEditingScheduledDate(false);
-                              const val = scheduledDateInput ? new Date(scheduledDateInput).toISOString() : null;
-                              apiRequest('PATCH', `/api/matches/${selectedMatch.id}`, { scheduledDate: val })
-                                .then(() => queryClient.invalidateQueries({ queryKey: [`/api/tournaments/${selectedTournamentId}/matches`] }))
-                                .catch((err: any) => toast({ title: "Error", description: err.message, variant: "destructive" }));
-                            }}
-                            onKeyDown={(e) => { if (e.key === 'Enter') e.currentTarget.blur(); if (e.key === 'Escape') { setIsEditingScheduledDate(false); } }}
-                            autoFocus
-                          />
-                        ) : (
-                          <span
-                            className={isOrganizer ? "cursor-pointer hover:text-foreground transition-colors" : ""}
-                            onClick={() => {
-                              if (!isOrganizer) return;
-                              const rawDate = (selectedMatch as any).scheduledDate;
-                              setScheduledDateInput(rawDate ? new Date(rawDate).toISOString().slice(0, 16) : "");
-                              setIsEditingScheduledDate(true);
-                            }}
-                            title={isOrganizer ? "Click to set scheduled date" : undefined}
-                          >
-                            {formatted ? `Scheduled: ${formatted}` : "No date scheduled yet."}
-                          </span>
-                        )}
-                      </div>
-                    );
-                  })()}
                   <div className="flex items-center gap-3 border-b pb-3 sticky top-0 bg-background z-20">
                     <Button
                       variant="outline"
                       size="sm"
-                      onClick={() => { setShowMatchChat(false); setIsEditingScheduledDate(false); setIsEditingMatchNote(false); }}
+                      onClick={() => setShowMatchChat(false)}
                       data-testid="button-back-to-fixtures"
                       className="flex items-center gap-2"
                     >
@@ -1164,6 +1090,26 @@ export default function TournamentDashboardChannel({ serverId, canManage = false
                         </div>
                       );
                     })()}
+
+                    {/* Compact schedule field — top-right corner */}
+                    <div className="flex flex-col items-end gap-0.5 flex-shrink-0">
+                      <span className="text-[10px] text-muted-foreground font-medium uppercase tracking-wide">Match Date</span>
+                      <input
+                        key={selectedMatch.id}
+                        className={`text-xs border rounded px-2 py-1 bg-background text-foreground w-36 text-right ${!isOrganizer ? "cursor-default select-text pointer-events-none border-transparent bg-transparent" : ""}`}
+                        defaultValue={(selectedMatch as any).matchNote ?? ""}
+                        placeholder="e.g. 15th Feb, 20:00"
+                        readOnly={!isOrganizer}
+                        onBlur={(e) => {
+                          if (!isOrganizer) return;
+                          const val = e.target.value.trim() || null;
+                          apiRequest('PATCH', `/api/matches/${selectedMatch.id}`, { matchNote: val })
+                            .then(() => queryClient.invalidateQueries({ queryKey: [`/api/tournaments/${selectedTournamentId}/matches`] }))
+                            .catch((err: any) => toast({ title: "Error", description: err.message, variant: "destructive" }));
+                        }}
+                        onKeyDown={(e) => { if (e.key === 'Enter') e.currentTarget.blur(); }}
+                      />
+                    </div>
 
                     {/* Elimination Button */}
                     {isOrganizer && (
