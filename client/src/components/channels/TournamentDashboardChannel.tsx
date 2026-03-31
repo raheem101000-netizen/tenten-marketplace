@@ -1035,6 +1035,43 @@ export default function TournamentDashboardChannel({ serverId, canManage = false
               isMatchParticipant: sees only their own match(es) via visibleMatchChatList.
               Others: see an empty state message. */}
           <TabsContent value="match-chat" className="space-y-4 w-full px-4 sm:px-6 pb-4">
+            {/* Organizer action buttons — rendered unconditionally, never gated on match count */}
+            {isOrganizer && !showMatchChat && (
+              <div className="flex items-center gap-2 flex-wrap pb-1">
+                {selectedTournament.format === 'single_elimination'
+                  && selectedTournamentMatches.filter((m: any) => m.matchType !== 'manual').length === 0 && (
+                  <Button
+                    size="sm"
+                    onClick={() => generateFixturesMutation.mutate()}
+                    disabled={generateFixturesMutation.isPending}
+                    data-testid="button-initialize-bracket"
+                  >
+                    <Trophy className="h-4 w-4 mr-2" />
+                    {generateFixturesMutation.isPending ? "Initializing..." : "Initialize Bracket"}
+                  </Button>
+                )}
+                {selectedTournament.format !== 'single_elimination' && (
+                  <Button
+                    size="sm"
+                    onClick={() => generateFixturesMutation.mutate()}
+                    disabled={generateFixturesMutation.isPending}
+                    data-testid="button-generate-matches"
+                  >
+                    <Trophy className="h-4 w-4 mr-2" />
+                    {generateFixturesMutation.isPending ? "Generating..." : "Generate Matches"}
+                  </Button>
+                )}
+                <Button
+                  size="sm"
+                  variant="outline"
+                  onClick={() => setIsCreateMatchDialogOpen(true)}
+                  data-testid="button-create-custom-match"
+                >
+                  <Plus className="h-4 w-4 mr-2" />
+                  Create Manual Match
+                </Button>
+              </div>
+            )}
             {showMatchChat && selectedMatch ? (
                 // Full match chat view with back button
                 <div className="space-y-3 min-h-[600px] flex flex-col">
@@ -1224,42 +1261,6 @@ export default function TournamentDashboardChannel({ serverId, canManage = false
               ) : (
                 // Grid of match fixture cards
                 <div className="space-y-3">
-                  {isOrganizer && (
-                    <div className="flex items-center gap-2 flex-wrap pb-1">
-                      {selectedTournament.format === 'single_elimination'
-                        && selectedTournamentMatches.filter((m: any) => m.matchType !== 'manual').length === 0 && (
-                        <Button
-                          size="sm"
-                          onClick={() => generateFixturesMutation.mutate()}
-                          disabled={generateFixturesMutation.isPending}
-                          data-testid="button-initialize-bracket"
-                        >
-                          <Trophy className="h-4 w-4 mr-2" />
-                          {generateFixturesMutation.isPending ? "Initializing..." : "Initialize Bracket"}
-                        </Button>
-                      )}
-                      {selectedTournament.format !== 'single_elimination' && (
-                        <Button
-                          size="sm"
-                          onClick={() => generateFixturesMutation.mutate()}
-                          disabled={generateFixturesMutation.isPending}
-                          data-testid="button-generate-matches"
-                        >
-                          <Trophy className="h-4 w-4 mr-2" />
-                          {generateFixturesMutation.isPending ? "Generating..." : "Generate Matches"}
-                        </Button>
-                      )}
-                      <Button
-                        size="sm"
-                        variant="outline"
-                        onClick={() => setIsCreateMatchDialogOpen(true)}
-                        data-testid="button-create-custom-match"
-                      >
-                        <Plus className="h-4 w-4 mr-2" />
-                        Create Manual Match
-                      </Button>
-                    </div>
-                  )}
                   {visibleMatchChatList.length === 0 ? (
                     <Card className="p-8">
                       <p className="text-center text-muted-foreground text-sm">
