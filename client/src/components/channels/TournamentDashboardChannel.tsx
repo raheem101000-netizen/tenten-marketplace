@@ -1035,8 +1035,7 @@ export default function TournamentDashboardChannel({ serverId, canManage = false
               isMatchParticipant: sees only their own match(es) via visibleMatchChatList.
               Others: see an empty state message. */}
           <TabsContent value="match-chat" className="space-y-4 w-full px-4 sm:px-6 pb-4">
-            {selectedTournamentMatches.length > 0 ? (
-              showMatchChat && selectedMatch ? (
+            {showMatchChat && selectedMatch ? (
                 // Full match chat view with back button
                 <div className="space-y-3 min-h-[600px] flex flex-col">
                   <div className="flex items-center gap-3 border-b pb-3 sticky top-0 bg-background z-20">
@@ -1265,7 +1264,7 @@ export default function TournamentDashboardChannel({ serverId, canManage = false
                     <Card className="p-8">
                       <p className="text-center text-muted-foreground text-sm">
                         {isOrganizer
-                          ? "No confirmed matches yet."
+                          ? "No match chats yet. Generate matches to get started."
                           : "You don't have any active matches in this tournament."}
                       </p>
                     </Card>
@@ -1339,12 +1338,6 @@ export default function TournamentDashboardChannel({ serverId, canManage = false
                   </div>
                 </div>
               )
-            ) : (
-              <Card className="p-8">
-                <p className="text-center text-muted-foreground">
-                  No matches scheduled yet. Matches will be auto-generated when teams register.
-                </p>
-              </Card>
             )}
           </TabsContent>
 
