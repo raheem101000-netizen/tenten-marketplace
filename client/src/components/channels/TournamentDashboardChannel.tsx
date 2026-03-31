@@ -1036,7 +1036,7 @@ export default function TournamentDashboardChannel({ serverId, canManage = false
               Others: see an empty state message. */}
           <TabsContent value="match-chat" className="space-y-4 w-full px-4 sm:px-6 pb-4">
             {/* Organizer action buttons — rendered unconditionally, never gated on match count */}
-            {isOrganizer && !showMatchChat && (
+            {isOrganizer && (
               <div className="flex items-center gap-2 flex-wrap pb-1">
                 {selectedTournament.format === 'single_elimination'
                   && selectedTournamentMatches.filter((m: any) => m.matchType !== 'manual').length === 0 && (
