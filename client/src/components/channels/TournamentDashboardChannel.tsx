@@ -837,13 +837,9 @@ export default function TournamentDashboardChannel({ serverId, canManage = false
                 visibleMatchChatList (below) controls what matches each user sees.
                 NEVER re-add a canAccessMatchChat gate here — it broke repeatedly. */}
             <TabsTrigger value="match-chat" className="whitespace-nowrap rounded-md border border-border px-3 py-2">Match Chat</TabsTrigger>
+            <TabsTrigger value="participants" className="whitespace-nowrap rounded-md border border-border px-3 py-2">Create Match</TabsTrigger>
             {(isOrganizer || canManage) && (
-              <>
-                {selectedTournament.format !== 'single_elimination' && (
-                  <TabsTrigger value="participants" className="whitespace-nowrap rounded-md border border-border px-3 py-2">Create Match</TabsTrigger>
-                )}
-                <TabsTrigger value="registrations" className="whitespace-nowrap rounded-md border border-border px-3 py-2">Registrations</TabsTrigger>
-              </>
+              <TabsTrigger value="registrations" className="whitespace-nowrap rounded-md border border-border px-3 py-2">Registrations</TabsTrigger>
             )}
             <TabsTrigger value="teams" className="whitespace-nowrap rounded-md border border-border px-3 py-2">Teams</TabsTrigger>
           </TabsList>
