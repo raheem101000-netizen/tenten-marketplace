@@ -274,7 +274,7 @@ export default function PreviewServerDetail() {
           ) : fullScreenChannel?.type === "tournament_dashboard" ? (
             <TournamentDashboardChannel
               serverId={serverId!}
-              canManage={isOwner || userPermissions?.permissions?.includes("manage_tournaments")}
+              canManage={!!(isOwner || userPermissions?.permissions?.includes("manage_tournaments"))}
               onViewModeChange={setIsChannelDetailView}
             />
           ) : (
@@ -918,7 +918,7 @@ export default function PreviewServerDetail() {
               ) : (
                 <TournamentDashboardChannel
                   serverId={serverId!}
-                  canManage={isOwner || userPermissions?.permissions?.includes("manage_tournaments")}
+                  canManage={!!(isOwner || userPermissions?.permissions?.includes("manage_tournaments"))}
                 />
               )}
             </>

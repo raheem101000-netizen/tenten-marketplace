@@ -1036,7 +1036,7 @@ export default function TournamentDashboardChannel({ serverId, canManage = false
               Others: see an empty state message. */}
           <TabsContent value="match-chat" className="space-y-4 w-full px-4 sm:px-6 pb-4">
             {/* Generate Matches and Create Manual Match — gated only on canManage prop (stable boolean), never on query data */}
-            {canManage && selectedTournament.format !== 'single_elimination' && (
+            {isOrganizer && selectedTournament.format !== 'single_elimination' && (
               <div className="flex items-center gap-2 flex-wrap pb-1">
                 <Button
                   size="sm"
