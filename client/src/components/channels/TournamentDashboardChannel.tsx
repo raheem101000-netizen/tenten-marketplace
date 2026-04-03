@@ -624,7 +624,7 @@ export default function TournamentDashboardChannel({ serverId, canManage = false
     canManage ||                                    // parent-passed: Owner or Tournament Manager
     hasTournamentManagerPermission ||               // self-checked: Tournament Manager (fallback)
     isServerOwner ||                                // server owner: always has access
-    user?.id === selectedTournament?.organizerId;   // tournament creator: always has access
+    String(user?.id) === String(selectedTournament?.organizerId);   // tournament creator: always has access
 
   // ─── MATCH CHAT ACCESS ───────────────────────────────────────────────────────
   // canAccessMatchChat is used ONLY to control what matches are visible inside
@@ -837,7 +837,7 @@ export default function TournamentDashboardChannel({ serverId, canManage = false
                 visibleMatchChatList (below) controls what matches each user sees.
                 NEVER re-add a canAccessMatchChat gate here — it broke repeatedly. */}
             <TabsTrigger value="match-chat" className="whitespace-nowrap rounded-md border border-border px-3 py-2">Match Chat</TabsTrigger>
-            {isOrganizer && (
+            {(isOrganizer || canManage) && (
               <>
                 {selectedTournament.format !== 'single_elimination' && (
                   <TabsTrigger value="participants" className="whitespace-nowrap rounded-md border border-border px-3 py-2">Create Match</TabsTrigger>
