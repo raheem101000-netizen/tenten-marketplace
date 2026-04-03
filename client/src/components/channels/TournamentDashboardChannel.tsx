@@ -823,6 +823,7 @@ export default function TournamentDashboardChannel({ serverId, canManage = false
           </div>
         </div>
 
+        <div style={{ background: 'blue', color: 'white', padding: '8px', fontWeight: 'bold', fontSize: '14px', marginBottom: '8px' }}>DEBUG: COMPONENT RENDERING — activeTab={activeTab}</div>
         <Tabs value={activeTab} onValueChange={setActiveTab} className="w-full">
           <TabsList className="w-full h-auto inline-flex flex-row flex-nowrap overflow-x-auto bg-transparent px-4 py-2 gap-2 hide-scrollbar">
             <TabsTrigger value="overview" className="whitespace-nowrap rounded-md border border-border px-3 py-2">Overview</TabsTrigger>
