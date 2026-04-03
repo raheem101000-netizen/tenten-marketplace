@@ -1035,8 +1035,8 @@ export default function TournamentDashboardChannel({ serverId, canManage = false
               isMatchParticipant: sees only their own match(es) via visibleMatchChatList.
               Others: see an empty state message. */}
           <TabsContent value="match-chat" className="space-y-4 w-full px-4 sm:px-6 pb-4">
-            {/* Round robin / league: Generate Matches and Create Manual Match hardcoded at top — no match-existence condition */}
-            {isOrganizer && selectedTournament.format !== 'single_elimination' && (
+            {/* Generate Matches and Create Manual Match — gated only on canManage prop (stable boolean), never on query data */}
+            {canManage && (
               <div className="flex items-center gap-2 flex-wrap pb-1">
                 <Button
                   size="sm"
