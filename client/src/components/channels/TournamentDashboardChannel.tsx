@@ -1506,9 +1506,8 @@ export default function TournamentDashboardChannel({ serverId, canManage = false
           </TabsContent>
 
           <TabsContent value="participants" className="w-full px-4 sm:px-6 py-4">
-            {/* Generate Matches and Create Manual Match for round robin/league */}
-            {selectedTournament.format !== 'single_elimination' && (
-              <div className="flex items-center gap-2 flex-wrap pb-3">
+            {selectedTournament?.format !== 'single_elimination' && (
+              <div className="flex items-center gap-2 flex-wrap pb-4">
                 <Button
                   size="sm"
                   onClick={() => generateFixturesMutation.mutate()}
