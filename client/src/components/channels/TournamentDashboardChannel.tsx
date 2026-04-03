@@ -1035,6 +1035,29 @@ export default function TournamentDashboardChannel({ serverId, canManage = false
               isMatchParticipant: sees only their own match(es) via visibleMatchChatList.
               Others: see an empty state message. */}
           <TabsContent value="match-chat" className="space-y-4 w-full px-4 sm:px-6 pb-4">
+            {/* Generate Matches and Create Manual Match for round robin/league */}
+            {selectedTournament.format !== 'single_elimination' && (
+              <div className="flex items-center gap-2 flex-wrap pb-1">
+                <Button
+                  size="sm"
+                  onClick={() => generateFixturesMutation.mutate()}
+                  disabled={generateFixturesMutation.isPending}
+                  data-testid="button-generate-matches"
+                >
+                  <Trophy className="h-4 w-4 mr-2" />
+                  {generateFixturesMutation.isPending ? "Generating..." : "Generate Matches"}
+                </Button>
+                <Button
+                  size="sm"
+                  variant="outline"
+                  onClick={() => setIsCreateMatchDialogOpen(true)}
+                  data-testid="button-create-custom-match"
+                >
+                  <Plus className="h-4 w-4 mr-2" />
+                  Create Manual Match
+                </Button>
+              </div>
+            )}
             {/* Single elimination: Initialize Bracket only when no non-manual matches exist */}
             {isOrganizer && selectedTournament.format === 'single_elimination' && (
               <div className="flex items-center gap-2 flex-wrap pb-1">
@@ -1488,7 +1511,7 @@ export default function TournamentDashboardChannel({ serverId, canManage = false
 
           <TabsContent value="participants" className="w-full px-4 sm:px-6 py-4">
             {/* Generate Matches and Create Manual Match for round robin/league */}
-            {isOrganizer && selectedTournament.format !== 'single_elimination' && (
+            {selectedTournament.format !== 'single_elimination' && (
               <div className="flex items-center gap-2 flex-wrap pb-3">
                 <Button
                   size="sm"
