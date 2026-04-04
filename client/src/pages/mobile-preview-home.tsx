@@ -389,7 +389,7 @@ export default function MobilePreviewHome() {
                       variant="secondary"
                       size="icon"
                       className="h-9 w-9 shrink-0"
-                      onClick={() => setSelectedTournament(tournament)}
+                      onClick={() => handleJoinTournament(tournament.id)}
                       data-testid={`button-details-${tournament.id}`}
                     >
                       <Info className="h-4 w-4" />
