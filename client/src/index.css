@@ -301,3 +301,8 @@ body {
     }
   }
 }
+/* Make datetime-local calendar picker icon white on dark backgrounds */
+input[type="datetime-local"]::-webkit-calendar-picker-indicator {
+  filter: invert(1);
+  cursor: pointer;
+}
