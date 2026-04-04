@@ -594,7 +594,9 @@ export default function PreviewAccount() {
                           ) : achievement.serverId ? (
                             <p className="text-xs text-destructive text-center">Server no longer exists</p>
                           ) : null}
-                          <p className="text-xs text-muted-foreground text-center">Team Award</p>
+                          {achievement.type === 'team' && (
+                            <p className="text-xs text-muted-foreground text-center">Team Award</p>
+                          )}
                         </div>
                       </CardContent>
                     </Card>
@@ -947,7 +949,9 @@ export default function PreviewAccount() {
                                 ) : achievement.serverId ? (
                                   <p className="text-xs text-destructive text-center">Server no longer exists</p>
                                 ) : null}
-                                <p className="text-xs text-muted-foreground text-center">Team Award</p>
+                                {achievement.type === 'team' && (
+                                  <p className="text-xs text-muted-foreground text-center">Team Award</p>
+                                )}
                               </div>
                             </CardContent>
                           </Card>
