@@ -9,6 +9,7 @@ import {
 } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { Textarea } from "@/components/ui/textarea";
 import { Label } from "@/components/ui/label";
 import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group";
 import { Switch } from "@/components/ui/switch";
@@ -45,6 +46,7 @@ export default function CreateTournamentDialog({
   const [platform, setPlatform] = useState("");
   const [region, setRegion] = useState("");
   const [format, setFormat] = useState<"round_robin" | "single_elimination">("single_elimination");
+  const [rulesAndInfo, setRulesAndInfo] = useState("");
   const [enableRegistration, setEnableRegistration] = useState(false);
   const [registrationConfig, setRegistrationConfig] = useState<RegistrationFormConfig | undefined>();
   const [teamCapacityMode, setTeamCapacityMode] = useState<"unlimited" | "specific">("unlimited");
@@ -111,6 +113,7 @@ export default function CreateTournamentDialog({
       visibility: visibility,
       paymentLink: paymentLink || null,
       paymentInstructions: paymentInstructions || null,
+      rulesAndInfo: rulesAndInfo || null,
       teamNames: [],
       registrationConfig: finalConfig,
     });
@@ -138,6 +141,7 @@ export default function CreateTournamentDialog({
     setVisibility("public");
     setPaymentLink("");
     setPaymentInstructions("");
+    setRulesAndInfo("");
     onOpenChange(false);
   };
 
@@ -433,6 +437,26 @@ export default function CreateTournamentDialog({
                       </p>
                     </div>
                   )}
+                </CardContent>
+              </Card>
+
+              {/* Rules & Extra Info */}
+              <Card>
+                <CardHeader>
+                  <CardTitle className="text-base">Rules & Extra Info</CardTitle>
+                  <CardDescription>
+                    Add specific rules, guidelines, or anything players should know before entering
+                  </CardDescription>
+                </CardHeader>
+                <CardContent>
+                  <Textarea
+                    id="rulesAndInfo"
+                    rows={6}
+                    placeholder="e.g. No teaming, must be rank Gold or above, best of 3 format, specific in-game settings..."
+                    value={rulesAndInfo}
+                    onChange={(e) => setRulesAndInfo(e.target.value)}
+                    data-testid="textarea-rules-and-info"
+                  />
                 </CardContent>
               </Card>
 

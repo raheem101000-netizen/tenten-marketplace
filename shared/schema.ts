@@ -28,6 +28,7 @@ export const tournaments = pgTable("tournaments", {
   endDate: timestamp("end_date"),
   platform: text("platform"),
   region: text("region"),
+  rulesAndInfo: text("rules_and_info"),
   isFrozen: integer("is_frozen").default(0),
   createdAt: timestamp("created_at").defaultNow().notNull(),
 }, (table) => [

@@ -174,6 +174,18 @@ export default function TournamentRegister() {
           </CardContent>
         </Card>
 
+        {/* Rules & Extra Info */}
+        {(tournament as any).rulesAndInfo && (
+          <Card>
+            <CardHeader>
+              <CardTitle className="text-lg">Rules & Extra Info</CardTitle>
+            </CardHeader>
+            <CardContent>
+              <p className="text-sm whitespace-pre-wrap">{(tournament as any).rulesAndInfo}</p>
+            </CardContent>
+          </Card>
+        )}
+
         {/* Payment Information */}
         {(tournament.paymentLink || tournament.paymentInstructions) && (
           <Card>
