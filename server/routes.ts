@@ -2833,54 +2833,71 @@ export async function registerRoutes(app: Express): Promise<Server> {
           }
         }
 
-        // Generate one new match for each eligible pair:
-        // - pair has played fewer than 2 times, AND
-        // - neither player currently has an unresolved match
+        // Circle-method sit-out rotation for round robin scheduling.
+        // For N teams (even or odd), we add a virtual null "bye" slot when N is odd
+        // so eff = next even number. We fix position 0 and rotate positions 1..eff-1.
+        // Each round offset pairs position i with position eff-1-i; the team paired
+        // with the null slot sits out that round. This guarantees every team sits out
+        // at most once per (N or N-1) rounds, eliminating the greedy-starvation bug.
         generatedMatches = [];
-        for (let i = 0; i < activeTeams.length; i++) {
-          for (let j = i + 1; j < activeTeams.length; j++) {
-            const teamA = activeTeams[i];
-            const teamB = activeTeams[j];
+        const N = activeTeams.length;
+        const eff = N % 2 === 0 ? N : N + 1;
 
-            // Canonical ordering: smaller ID first ensures consistent map keys
-            const [pA, pB] = teamA.id < teamB.id ? [teamA, teamB] : [teamB, teamA];
-            const key = `${pA.id}_${pB.id}`;
-            const entry = pairMap.get(key);
-            const played = entry?.matchesPlayed ?? 0;
+        // Count how many total matches have been scheduled so far to derive round offset
+        let totalMatchesScheduled = 0;
+        for (const pair of existingPairs) totalMatchesScheduled += pair.matchesPlayed;
+        const matchesPerRound = Math.floor(N / 2);
+        const roundOffset = matchesPerRound > 0 ? Math.floor(totalMatchesScheduled / matchesPerRound) : 0;
 
-            // Skip if either player is already in an active unresolved match
-            if (busyTeamIds.has(pA.id) || busyTeamIds.has(pB.id)) continue;
+        // Build the rotated team list for this round:
+        // fix slot 0, rotate slots 1..eff-1 backward by roundOffset
+        const baseList: Array<typeof activeTeams[0] | null> = [...activeTeams];
+        if (N % 2 !== 0) baseList.push(null); // null = virtual bye
+        const rotatingPart = baseList.slice(1);
+        const L = rotatingPart.length;
+        const start = L > 0 ? (L - (roundOffset % L)) % L : 0;
+        const rotated = [...rotatingPart.slice(start), ...rotatingPart.slice(0, start)];
+        const currentList: Array<typeof activeTeams[0] | null> = [baseList[0], ...rotated];
 
-            if (played < 2) {
-              const matchNumber = played + 1; // 1 or 2
-              generatedMatches.push({
-                id: randomUUID(),
-                tournamentId: tournament.id,
-                team1Id: pA.id,
-                team2Id: pB.id,
-                round: matchNumber,
-                matchIndex: matchNumber as any,
-                matchPosition: matchNumber as any,
-                side: null as any,
-                nextMatchId: null,
-                status: "pending" as const,
-                winnerId: null,
-                team1Score: null,
-                team2Score: null,
-                roundName: `Match ${matchNumber} of 2`,
-                isBye: 0,
-              });
-              leaguePairsToUpdate.push({
-                playerAId: pA.id,
-                playerBId: pB.id,
-                newCount: matchNumber,
-                existingId: entry?.id,
-              });
-              // Mark both players as busy so no further matches are created for them this run
-              busyTeamIds.add(pA.id);
-              busyTeamIds.add(pB.id);
-            }
-          }
+        // Pair position i with position eff-1-i; skip if either slot is the null bye
+        for (let i = 0; i < eff / 2; i++) {
+          const tA = currentList[i];
+          const tB = currentList[eff - 1 - i];
+          if (!tA || !tB) continue; // sit-out slot
+          if (busyTeamIds.has(tA.id) || busyTeamIds.has(tB.id)) continue;
+
+          const [pA, pB] = tA.id < tB.id ? [tA, tB] : [tB, tA];
+          const key = `${pA.id}_${pB.id}`;
+          const entry = pairMap.get(key);
+          const played = entry?.matchesPlayed ?? 0;
+          if (played >= 2) continue;
+
+          const matchNumber = played + 1;
+          generatedMatches.push({
+            id: randomUUID(),
+            tournamentId: tournament.id,
+            team1Id: pA.id,
+            team2Id: pB.id,
+            round: matchNumber,
+            matchIndex: matchNumber as any,
+            matchPosition: matchNumber as any,
+            side: null as any,
+            nextMatchId: null,
+            status: "pending" as const,
+            winnerId: null,
+            team1Score: null,
+            team2Score: null,
+            roundName: `Match ${matchNumber} of 2`,
+            isBye: 0,
+          });
+          leaguePairsToUpdate.push({
+            playerAId: pA.id,
+            playerBId: pB.id,
+            newCount: matchNumber,
+            existingId: entry?.id,
+          });
+          busyTeamIds.add(pA.id);
+          busyTeamIds.add(pB.id);
         }
 
         // If generation produced nothing but there are busy (unresolved) players,
