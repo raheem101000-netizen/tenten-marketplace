@@ -24,7 +24,7 @@ export default function TournamentCard({ tournament, onView, compact }: Tourname
 
   const formatLabels = {
     round_robin: "League / Round Robin",
-    single_elimination: "Knockout",
+    single_elimination: "K.O. Elimination",
     swiss: "Swiss System",
   };
 

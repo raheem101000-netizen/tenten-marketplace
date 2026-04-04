@@ -66,10 +66,10 @@ export default function CreateTournamentDialog({
   const formats = [
     {
       id: "single_elimination",
-      name: "Knockout",
+      name: "K.O. Elimination",
       icon: Trophy,
       description: "Teams compete in knockout rounds until one winner remains",
-      pros: ["Fast and exciting", "Clear progression", "Best for time-limited events"],
+      pros: ["Fast and exciting", "Clear progression", "Best for time-limited events", "Brackets"],
     },
     {
       id: "round_robin",

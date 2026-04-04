@@ -221,7 +221,7 @@ export default function CreateTournament() {
                             </SelectTrigger>
                           </FormControl>
                           <SelectContent>
-                            <SelectItem value="single_elimination">Knockout</SelectItem>
+                            <SelectItem value="single_elimination">K.O. Elimination</SelectItem>
                             <SelectItem value="round_robin">League / Round Robin</SelectItem>
                           </SelectContent>
                         </Select>
