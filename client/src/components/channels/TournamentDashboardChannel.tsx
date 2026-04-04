@@ -1743,7 +1743,7 @@ export default function TournamentDashboardChannel({ serverId, canManage = false
               <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                 {selectedTournamentTeams.map((team) => {
                   const memberUsername = (team as any).members?.[0]?.username;
-                  const teamLogo = (team as any).teamLogoUrl || (team as any).members?.[0]?.avatarUrl;
+                  const teamLogo = (team as any).teamLogoUrl || null;
                   const initials = team.name.split(' ').map((w: string) => w[0]).join('').toUpperCase().slice(0, 2);
                   return (
                     <Card key={team.id} className="overflow-hidden">
