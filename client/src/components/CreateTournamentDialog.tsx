@@ -14,7 +14,7 @@ import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group";
 import { Switch } from "@/components/ui/switch";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
-import { Trophy, Grid3x3, Repeat, FileText } from "lucide-react";
+import { Trophy, Repeat, FileText } from "lucide-react";
 import type { InsertTournament } from "@shared/schema";
 import RegistrationFormBuilder from "@/modules/registration/RegistrationFormBuilder";
 import { RegistrationPlatformProvider, defaultPlatformAdapter } from "@/modules/registration/platform-adapter";
@@ -44,8 +44,7 @@ export default function CreateTournamentDialog({
   const [endDate, setEndDate] = useState("");
   const [platform, setPlatform] = useState("");
   const [region, setRegion] = useState("");
-  const [format, setFormat] = useState<"round_robin" | "single_elimination" | "swiss">("single_elimination");
-  const [swissRounds, setSwissRounds] = useState(3);
+  const [format, setFormat] = useState<"round_robin" | "single_elimination">("single_elimination");
   const [enableRegistration, setEnableRegistration] = useState(false);
   const [registrationConfig, setRegistrationConfig] = useState<RegistrationFormConfig | undefined>();
   const [teamCapacityMode, setTeamCapacityMode] = useState<"unlimited" | "specific">("unlimited");
@@ -67,24 +66,17 @@ export default function CreateTournamentDialog({
   const formats = [
     {
       id: "single_elimination",
-      name: "Single Elimination",
+      name: "Knockout",
       icon: Trophy,
       description: "Teams compete in knockout rounds until one winner remains",
       pros: ["Fast and exciting", "Clear progression", "Best for time-limited events"],
     },
     {
       id: "round_robin",
-      name: "Round Robin",
+      name: "League / Round Robin",
       icon: Repeat,
       description: "Every team plays against every other team",
-      pros: ["Fair and comprehensive", "All teams get equal matches", "Best for leagues"],
-    },
-    {
-      id: "swiss",
-      name: "Swiss System",
-      icon: Grid3x3,
-      description: "Teams paired based on performance without elimination",
-      pros: ["Balanced competition", "No elimination", "Flexible duration"],
+      pros: ["Fair and comprehensive", "All teams get equal matches", "Best for leagues", "Plays each opponent twice"],
     },
   ];
 
@@ -115,7 +107,7 @@ export default function CreateTournamentDialog({
       region: region || null,
       format: format as any,
       totalTeams,
-      swissRounds: format === "swiss" ? swissRounds : null,
+      swissRounds: null,
       visibility: visibility,
       paymentLink: paymentLink || null,
       paymentInstructions: paymentInstructions || null,
@@ -139,7 +131,6 @@ export default function CreateTournamentDialog({
     setPlatform("");
     setRegion("");
     setFormat("single_elimination");
-    setSwissRounds(3);
     setEnableRegistration(false);
     setRegistrationConfig(undefined);
     setTeamCapacityMode("unlimited");
@@ -321,20 +312,6 @@ export default function CreateTournamentDialog({
                 </div>
               </RadioGroup>
 
-              {format === "swiss" && (
-                <div className="space-y-2 pt-2">
-                  <Label htmlFor="rounds">Number of Rounds</Label>
-                  <Input
-                    id="rounds"
-                    type="number"
-                    min="1"
-                    max="10"
-                    value={swissRounds}
-                    onChange={(e) => setSwissRounds(parseInt(e.target.value) || 3)}
-                    data-testid="input-swiss-rounds"
-                  />
-                </div>
-              )}
             </div>
           )}
 

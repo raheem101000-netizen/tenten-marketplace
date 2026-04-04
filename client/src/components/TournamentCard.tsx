@@ -23,8 +23,8 @@ export default function TournamentCard({ tournament, onView, compact }: Tourname
   const { toast } = useToast();
 
   const formatLabels = {
-    round_robin: "Round Robin",
-    single_elimination: "Single Elimination",
+    round_robin: "League / Round Robin",
+    single_elimination: "Knockout",
     swiss: "Swiss System",
   };
 
@@ -143,7 +143,7 @@ export default function TournamentCard({ tournament, onView, compact }: Tourname
               </Badge>
               {!compact && (
                 <Badge variant="outline" className="text-xs text-muted-foreground h-5 border-white/10">
-                  {formatLabels[tournament.format] === "Swiss System" ? "Swiss" : "Elimination"}
+                  {formatLabels[tournament.format as keyof typeof formatLabels] ?? tournament.format}
                 </Badge>
               )}
             </div>

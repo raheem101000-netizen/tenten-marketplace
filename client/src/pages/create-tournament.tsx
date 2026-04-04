@@ -32,9 +32,8 @@ import mixpanel from "@/lib/mixpanel";
 const createTournamentSchema = z.object({
   name: z.string().min(1, "Tournament name is required"),
   game: z.string().optional(),
-  format: z.enum(["round_robin", "single_elimination", "swiss"]),
+  format: z.enum(["round_robin", "single_elimination"]),
   totalTeams: z.number().min(2, "At least 2 teams required"),
-  swissRounds: z.number().optional(),
   imageUrl: z.string().optional(),
   imageFit: z.enum(["stretch", "contain", "cover"]).optional(),
   prizeReward: z.string().optional(),
@@ -222,15 +221,13 @@ export default function CreateTournament() {
                             </SelectTrigger>
                           </FormControl>
                           <SelectContent>
-                            <SelectItem value="single_elimination">Single Elimination</SelectItem>
-                            <SelectItem value="round_robin">Round Robin</SelectItem>
-                            <SelectItem value="swiss">Swiss System</SelectItem>
+                            <SelectItem value="single_elimination">Knockout</SelectItem>
+                            <SelectItem value="round_robin">League / Round Robin</SelectItem>
                           </SelectContent>
                         </Select>
                         <FormDescription>
                           {field.value === "single_elimination" && "One loss and you're out"}
                           {field.value === "round_robin" && "Everyone plays everyone"}
-                          {field.value === "swiss" && "Optimized pairing each round"}
                         </FormDescription>
                         <FormMessage />
                       </FormItem>
@@ -257,31 +254,6 @@ export default function CreateTournament() {
                     )}
                   />
 
-                  {selectedFormat === "swiss" && (
-                    <FormField
-                      control={form.control}
-                      name="swissRounds"
-                      render={({ field }) => (
-                        <FormItem>
-                          <FormLabel>Number of Swiss Rounds</FormLabel>
-                          <FormControl>
-                            <Input
-                              type="number"
-                              min="1"
-                              placeholder="e.g., 5"
-                              data-testid="input-swiss-rounds"
-                              {...field}
-                              onChange={(e) => field.onChange(parseInt(e.target.value))}
-                            />
-                          </FormControl>
-                          <FormDescription>
-                            Typically 5-7 rounds for Swiss
-                          </FormDescription>
-                          <FormMessage />
-                        </FormItem>
-                      )}
-                    />
-                  )}
                 </div>
               )}
 

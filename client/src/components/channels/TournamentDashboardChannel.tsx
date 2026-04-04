@@ -2288,9 +2288,8 @@ function EditTournamentDialog({ open, onOpenChange, tournament, onSubmit }: Edit
                 <SelectValue />
               </SelectTrigger>
               <SelectContent>
-                <SelectItem value="single_elimination">Single Elimination</SelectItem>
-                <SelectItem value="round_robin">Round Robin</SelectItem>
-                <SelectItem value="swiss">Swiss</SelectItem>
+                <SelectItem value="single_elimination">Knockout</SelectItem>
+                <SelectItem value="round_robin">League / Round Robin</SelectItem>
               </SelectContent>
             </Select>
           </div>
