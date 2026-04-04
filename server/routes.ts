@@ -2084,6 +2084,34 @@ export async function registerRoutes(app: Express): Promise<Server> {
       if (!match) {
         return res.status(404).json({ error: "Match not found" });
       }
+
+      // For round robin/league: decrement the pair tracker so the pair can be rescheduled
+      if (match.team1Id && match.team2Id && match.tournamentId) {
+        const tournament = await storage.getTournament(match.tournamentId);
+        if (tournament && (tournament.format === 'round_robin' || tournament.format === 'league')) {
+          const { eq, and } = await import("drizzle-orm");
+          const [pAId, pBId] = match.team1Id < match.team2Id
+            ? [match.team1Id, match.team2Id]
+            : [match.team2Id, match.team1Id];
+          const [pair] = await db.select().from(leaguePairTracker).where(
+            and(
+              eq(leaguePairTracker.tournamentId, match.tournamentId),
+              eq(leaguePairTracker.playerAId, pAId),
+              eq(leaguePairTracker.playerBId, pBId),
+            )
+          );
+          if (pair) {
+            if (pair.matchesPlayed <= 1) {
+              await db.delete(leaguePairTracker).where(eq(leaguePairTracker.id, pair.id));
+            } else {
+              await db.update(leaguePairTracker)
+                .set({ matchesPlayed: pair.matchesPlayed - 1 })
+                .where(eq(leaguePairTracker.id, pair.id));
+            }
+          }
+        }
+      }
+
       await storage.deleteMatch(req.params.id);
       res.json({ success: true });
     } catch (error: any) {
