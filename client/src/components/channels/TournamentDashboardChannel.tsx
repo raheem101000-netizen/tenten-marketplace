@@ -90,6 +90,7 @@ export default function TournamentDashboardChannel({ serverId, canManage = false
   const [roundName, setRoundName] = useState("");
   const [isEliminateTeamDialogOpen, setIsEliminateTeamDialogOpen] = useState(false);
   const [isRestartBracketDialogOpen, setIsRestartBracketDialogOpen] = useState(false);
+  const [isRestartLeagueDialogOpen, setIsRestartLeagueDialogOpen] = useState(false);
   const [selectedProfileId, setSelectedProfileId] = useState<string | null>(null);
   const [profileModalOpen, setProfileModalOpen] = useState(false);
   const [expandedRegistrationId, setExpandedRegistrationId] = useState<string | null>(null);
@@ -569,6 +570,25 @@ export default function TournamentDashboardChannel({ serverId, canManage = false
       toast({
         title: "Bracket Restarted",
         description: "The bracket has been reset and regenerated from scratch.",
+      });
+    },
+    onError: (error: Error) => {
+      toast({ title: "Error", description: error.message, variant: "destructive" });
+    },
+  });
+
+  const restartLeagueMutation = useMutation({
+    mutationFn: async () => {
+      return apiRequest('POST', `/api/tournaments/${selectedTournamentId}/restart-league`);
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: [`/api/tournaments/${selectedTournamentId}/matches`] });
+      queryClient.invalidateQueries({ queryKey: [`/api/tournaments/${selectedTournamentId}/teams`] });
+      setIsRestartLeagueDialogOpen(false);
+      setActiveTab("standings");
+      toast({
+        title: "League Restarted",
+        description: "All standings, points, and match history have been reset to zero.",
       });
     },
     onError: (error: Error) => {
@@ -1350,6 +1370,18 @@ export default function TournamentDashboardChannel({ serverId, canManage = false
           </TabsContent>
 
           <TabsContent value="standings" className="w-full px-4 sm:px-6 py-4">
+            {isOrganizer && selectedTournament.format !== 'single_elimination' && (
+              <div className="flex justify-end pb-3">
+                <Button
+                  size="sm"
+                  variant="destructive"
+                  onClick={() => setIsRestartLeagueDialogOpen(true)}
+                  data-testid="button-restart-league"
+                >
+                  Restart League
+                </Button>
+              </div>
+            )}
             {selectedTournamentTeams.length > 0 ? (
               <StandingsTable
                 teams={selectedTournamentTeams}
@@ -1898,6 +1930,30 @@ export default function TournamentDashboardChannel({ serverId, canManage = false
                 disabled={restartBracketMutation.isPending}
               >
                 {restartBracketMutation.isPending ? "Restarting..." : "Restart Bracket"}
+              </Button>
+            </DialogFooter>
+          </DialogContent>
+        </Dialog>
+
+        {/* Restart League Confirmation Dialog */}
+        <Dialog open={isRestartLeagueDialogOpen} onOpenChange={setIsRestartLeagueDialogOpen}>
+          <DialogContent>
+            <DialogHeader>
+              <DialogTitle>Restart League</DialogTitle>
+              <DialogDescription>
+                Are you sure you want to restart the league? All standings, points, wins and losses will be reset to zero. Match history will be cleared. This cannot be undone.
+              </DialogDescription>
+            </DialogHeader>
+            <DialogFooter>
+              <Button variant="outline" onClick={() => setIsRestartLeagueDialogOpen(false)}>
+                Cancel
+              </Button>
+              <Button
+                variant="destructive"
+                onClick={() => restartLeagueMutation.mutate()}
+                disabled={restartLeagueMutation.isPending}
+              >
+                {restartLeagueMutation.isPending ? "Restarting..." : "Restart League"}
               </Button>
             </DialogFooter>
           </DialogContent>

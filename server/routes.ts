@@ -3014,6 +3014,68 @@ export async function registerRoutes(app: Express): Promise<Server> {
     }
   });
 
+  // Restart league: reset all stats, delete all matches/chats/pair tracker
+  app.post("/api/tournaments/:tournamentId/restart-league", async (req, res) => {
+    try {
+      if (!req.session.userId) {
+        return res.status(401).json({ error: "Not authenticated" });
+      }
+
+      const tournament = await storage.getTournament(req.params.tournamentId);
+      if (!tournament) {
+        return res.status(404).json({ error: "Tournament not found" });
+      }
+
+      if (tournament.format === 'single_elimination') {
+        return res.status(400).json({ error: "Restart League is only available for round robin/league formats" });
+      }
+
+      const user = await storage.getUser(req.session.userId);
+      let isServerOwner = false;
+      let hasTournamentManagerRole = false;
+      if (tournament.serverId) {
+        const server = await storage.getServer(tournament.serverId);
+        isServerOwner = server?.ownerId === req.session.userId;
+        const perms = await storage.getEffectivePermissions(tournament.serverId, req.session.userId);
+        hasTournamentManagerRole = perms.includes("manage_tournaments");
+      }
+      const isAuthorized =
+        tournament.organizerId === req.session.userId ||
+        user?.isAdmin ||
+        isServerOwner ||
+        hasTournamentManagerRole;
+
+      if (!isAuthorized) {
+        return res.status(403).json({ error: "Not authorized" });
+      }
+
+      const { eq } = await import("drizzle-orm");
+      const { messageThreads, chatMessages } = await import("../shared/schema.js");
+
+      // Delete all matches and their threads/chats
+      const existingMatches = await storage.getMatchesByTournament(tournament.id);
+      for (const m of existingMatches) {
+        await db.delete(chatMessages).where(eq(chatMessages.matchId, m.id));
+        await db.delete(messageThreads).where(eq(messageThreads.matchId, m.id));
+        await storage.deleteMatch(m.id);
+      }
+
+      // Reset league pair tracker
+      await db.delete(leaguePairTracker).where(eq(leaguePairTracker.tournamentId, tournament.id));
+
+      // Reset all team stats to zero
+      const teams = await storage.getTeamsByTournament(tournament.id);
+      for (const team of teams) {
+        await storage.updateTeam(team.id, { wins: 0, losses: 0, points: 0 });
+      }
+
+      res.json({ message: "League restarted successfully" });
+    } catch (error: any) {
+      log('ERROR', 'Restart league failed', { error: error.message });
+      res.status(500).json({ error: error.message });
+    }
+  });
+
   // Permanently eliminate a team
   app.patch("/api/teams/:teamId/eliminate", async (req, res) => {
     try {
