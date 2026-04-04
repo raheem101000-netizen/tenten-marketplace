@@ -823,7 +823,6 @@ export default function TournamentDashboardChannel({ serverId, canManage = false
           </div>
         </div>
 
-        <div style={{ background: 'blue', color: 'white', padding: '8px', fontWeight: 'bold', fontSize: '14px', marginBottom: '8px' }}>DEBUG: COMPONENT RENDERING — activeTab={activeTab}</div>
         <Tabs value={activeTab} onValueChange={setActiveTab} className="w-full">
           <TabsList className="w-full h-auto inline-flex flex-row flex-nowrap overflow-x-auto bg-transparent px-4 py-2 gap-2 hide-scrollbar">
             <TabsTrigger value="overview" className="whitespace-nowrap rounded-md border border-border px-3 py-2">Overview</TabsTrigger>
@@ -1347,7 +1346,7 @@ export default function TournamentDashboardChannel({ serverId, canManage = false
                   </div>
                 </div>
               )
-            )}
+            }
           </TabsContent>
 
           <TabsContent value="standings" className="w-full px-4 sm:px-6 py-4">
@@ -1507,7 +1506,6 @@ export default function TournamentDashboardChannel({ serverId, canManage = false
           </TabsContent>
 
           <TabsContent value="participants" className="w-full px-4 sm:px-6 py-4">
-            <div style={{ background: 'red', color: 'white', padding: '12px', fontWeight: 'bold', fontSize: '16px', marginBottom: '12px' }}>DEBUG: CREATE MATCH TAB LOADED</div>
             {selectedTournament?.format !== 'single_elimination' && (
               <div className="flex items-center gap-2 flex-wrap pb-4">
                 <Button
