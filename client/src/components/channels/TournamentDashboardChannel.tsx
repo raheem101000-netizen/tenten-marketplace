@@ -969,18 +969,11 @@ export default function TournamentDashboardChannel({ serverId, canManage = false
                   {/* Knockout: one-time bracket initialisation */}
                   {selectedTournament.format === 'single_elimination' && selectedTournamentTeams.length >= 2 && isOrganizer && (() => {
                     const teamCount = selectedTournamentTeams.length;
-                    const isPowerOf2 = teamCount >= 2 && (teamCount & (teamCount - 1)) === 0;
-                    const lower = teamCount >= 2 ? Math.pow(2, Math.floor(Math.log2(teamCount))) : 2;
-                    const upper = lower * 2;
-                    const toRemove = teamCount - lower;
-                    const toAdd = upper - teamCount;
                     return (
                       <div className="space-y-2">
-                        {!isPowerOf2 && (
-                          <p className="text-xs text-destructive">
-                            You have {teamCount} participants. Brackets require a power of 2 ({lower} or {upper}). Remove {toRemove} participant{toRemove !== 1 ? 's' : ''} or add {toAdd} more.
-                          </p>
-                        )}
+                        <p className="text-xs text-muted-foreground">
+                          You have {teamCount} participants.
+                        </p>
                         <Button
                           onClick={() => {
                             apiRequest('POST', `/api/tournaments/${selectedTournamentId}/generate-fixtures`)
