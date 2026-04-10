@@ -674,10 +674,6 @@ export default function TournamentDashboardChannel({ serverId, canManage = false
 
     if (isOrganizer) return [...withConfirmedPlayers].sort((a: any, b: any) => (a.round ?? 0) - (b.round ?? 0));
 
-    const fmt = selectedTournament.format;
-    const isLeague = fmt === 'league' || fmt === 'round_robin';
-    if (!isLeague) return withConfirmedPlayers;
-
     // Step 1: find the user's team ID.
     // Primary: match via registrations (direct userId — most reliable).
     let userTeamId: string | undefined;
@@ -703,13 +699,21 @@ export default function TournamentDashboardChannel({ serverId, canManage = false
 
     if (!userTeamId) return [];
 
+    const fmt = selectedTournament.format;
+    const isLeague = fmt === 'league' || fmt === 'round_robin';
+
     // Step 2: get all matches for this user's team, sorted oldest-first by round.
     // Use withConfirmedPlayers to exclude any placeholder bracket slots.
     const myMatches = withConfirmedPlayers
       .filter((m: any) => m.team1Id === userTeamId || m.team2Id === userTeamId)
       .sort((a: any, b: any) => (a.round ?? 0) - (b.round ?? 0));
 
-    // Step 3: surface only the oldest unresolved match.
+    if (!isLeague) {
+      // Single elimination: show all confirmed matches involving the user's team.
+      return myMatches;
+    }
+
+    // Step 3 (league/round_robin only): surface only the oldest unresolved match.
     const activeMatch = myMatches.find(
       m => !m.winnerId && (m as any).matchStatus !== 'RESOLVED'
     );
