@@ -1060,15 +1060,17 @@ export default function TournamentDashboardChannel({ serverId, canManage = false
                   <Trophy className="h-4 w-4 mr-2" />
                   {generateFixturesMutation.isPending ? "Generating..." : "Generate Matches"}
                 </Button>
-                <Button
-                  size="sm"
-                  variant="outline"
-                  onClick={() => setIsCreateMatchDialogOpen(true)}
-                  data-testid="button-create-custom-match"
-                >
-                  <Plus className="h-4 w-4 mr-2" />
-                  Create Manual Match
-                </Button>
+                {isOrganizer && (
+                  <Button
+                    size="sm"
+                    variant="outline"
+                    onClick={() => setIsCreateMatchDialogOpen(true)}
+                    data-testid="button-create-custom-match"
+                  >
+                    <Plus className="h-4 w-4 mr-2" />
+                    Create Manual Match
+                  </Button>
+                )}
               </div>
             )}
             {/* Single elimination: Initialize Bracket only when no non-manual matches exist */}
@@ -1546,15 +1548,17 @@ export default function TournamentDashboardChannel({ serverId, canManage = false
                   <Trophy className="h-4 w-4 mr-2" />
                   {generateFixturesMutation.isPending ? "Generating..." : "Generate Matches"}
                 </Button>
-                <Button
-                  size="sm"
-                  variant="outline"
-                  onClick={() => setIsCreateMatchDialogOpen(true)}
-                  data-testid="button-create-custom-match"
-                >
-                  <Plus className="h-4 w-4 mr-2" />
-                  Create Manual Match
-                </Button>
+                {isOrganizer && (
+                  <Button
+                    size="sm"
+                    variant="outline"
+                    onClick={() => setIsCreateMatchDialogOpen(true)}
+                    data-testid="button-create-custom-match"
+                  >
+                    <Plus className="h-4 w-4 mr-2" />
+                    Create Manual Match
+                  </Button>
+                )}
               </div>
             )}
             {isOrganizer ? (

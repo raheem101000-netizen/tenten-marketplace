@@ -244,13 +244,23 @@ export default function PreviewServerDetail() {
             {isPrivateChannel && <Lock className="h-4 w-4 text-zinc-400" />}
           </div>
 
-          <div className="min-w-[60px] flex justify-end">
+          <div className="min-w-[60px] flex justify-end gap-2">
             {isPrivateChannel && hasAccess && canManageChannels && (
               <button
                 onClick={() => setPrivateChannelMembersOpen(true)}
                 className="text-blue-500 text-sm"
               >
                 Members
+              </button>
+            )}
+            {canManageChannels && (
+              <button
+                onClick={() => setChannelSettingsOpen(true)}
+                className="text-zinc-400 hover:text-white transition-colors"
+                aria-label="Channel settings"
+                data-testid="button-channel-settings"
+              >
+                <Settings className="h-5 w-5" />
               </button>
             )}
           </div>
@@ -361,8 +371,8 @@ export default function PreviewServerDetail() {
     );
   }
 
-  // If members view is selected, show members list
-  if (showMembersView) {
+  // Members view — hidden; uncomment to restore
+  if (false && showMembersView) {
     return (
       <div className="flex flex-col min-h-screen bg-background pb-20">
         <header className="sticky top-0 z-40 border-b bg-background/95 backdrop-blur supports-[backdrop-filter]:bg-background/60">
@@ -787,8 +797,8 @@ export default function PreviewServerDetail() {
         </div>
       )}
 
-      {/* Members Section */}
-      <Collapsible open={showMembers} onOpenChange={setShowMembers}>
+      {/* Members Section — hidden; uncomment to restore */}
+      {/* <Collapsible open={showMembers} onOpenChange={setShowMembers}>
         <div className="space-y-2">
           <CollapsibleTrigger asChild>
             <div className="flex items-center justify-between gap-2 px-2 cursor-pointer hover-elevate rounded-md py-1">
@@ -801,7 +811,6 @@ export default function PreviewServerDetail() {
           </CollapsibleTrigger>
           <CollapsibleContent>
             <div className="space-y-1">
-              {/* Sort members: owner first, then by role, then alphabetically */}
               {members
                 .filter((member) => member.username !== "Unknown")
                 .sort((a, b) => {
@@ -848,7 +857,7 @@ export default function PreviewServerDetail() {
             </div>
           </CollapsibleContent>
         </div>
-      </Collapsible>
+      </Collapsible> */}
     </div>
   );
 
@@ -990,7 +999,8 @@ export default function PreviewServerDetail() {
                 <h1 className="text-lg font-bold truncate">{server.name}</h1>
                 <ChevronDown className="w-4 h-4 text-muted-foreground" />
               </div>
-              <div className="flex items-center gap-3 text-xs text-muted-foreground">
+              {/* Member count button — hidden; uncomment to restore */}
+              {/* <div className="flex items-center gap-3 text-xs text-muted-foreground">
                 <button
                   className="flex items-center gap-1 hover:text-foreground transition-colors"
                   onClick={() => setShowMembersView(true)}
@@ -999,7 +1009,7 @@ export default function PreviewServerDetail() {
                   <div className="w-2 h-2 rounded-full bg-green-500" />
                   <span>{members.filter(m => m.username !== "Unknown").length} members</span>
                 </button>
-              </div>
+              </div> */}
             </div>
             {isOwner ? (
               <Button

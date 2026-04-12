@@ -713,10 +713,13 @@ export async function registerRoutes(app: Express): Promise<Server> {
       // Check if email verification should be skipped
       const skipEmailVerification = process.env.SKIP_EMAIL_VERIFICATION === 'true';
 
+      // Normalize email to lowercase for consistent storage and comparison
+      const normalizedEmail = validatedData.email.toLowerCase();
+
       // Check if user with email already exists - always reject duplicates
-      const existingUser = await storage.getUserByEmail(validatedData.email);
+      const existingUser = await storage.getUserByEmail(normalizedEmail);
       if (existingUser) {
-        log('WARN', 'Registration failed - email exists', { email: validatedData.email });
+        log('WARN', 'Registration failed - email exists', { email: normalizedEmail });
         endTrace('ERROR');
         await flush();
         return res.status(409).json({
@@ -735,7 +738,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
       // Create user with verified/unverified status based on env var
       const user = await storage.createUser({
         username: validatedData.username || validatedData.fullName.toLowerCase().replace(/\s+/g, ''),
-        email: validatedData.email,
+        email: normalizedEmail,
         passwordHash: hashedPassword,
         displayName: validatedData.fullName,
         bio: null,
@@ -813,11 +816,12 @@ export async function registerRoutes(app: Express): Promise<Server> {
         rememberMe: z.boolean().optional().default(false),
       });
       const validatedData = loginSchema.parse(req.body);
-      log('INFO', 'Login attempt', { email: validatedData.email, rememberMe: validatedData.rememberMe });
+      const loginEmail = validatedData.email.toLowerCase();
+      log('INFO', 'Login attempt', { email: loginEmail, rememberMe: validatedData.rememberMe });
 
       // Find user by email - timing DB lookup
       const dbLookupStart = Date.now();
-      const user = await storage.getUserByEmail(validatedData.email);
+      const user = await storage.getUserByEmail(loginEmail);
       timings['db_lookup_ms'] = Date.now() - dbLookupStart;
 
       if (!user) {
@@ -976,7 +980,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
         return res.status(400).json({ error: "Email is required" });
       }
 
-      const user = await storage.getUserByEmail(email);
+      const user = await storage.getUserByEmail(email.toLowerCase());
 
       if (!user) {
         return res.status(404).json({ error: "User not found" });
@@ -1022,7 +1026,8 @@ export async function registerRoutes(app: Express): Promise<Server> {
       const forgotSchema = z.object({
         email: z.string().email(),
       });
-      const { email } = forgotSchema.parse(req.body);
+      const { email: rawForgotEmail } = forgotSchema.parse(req.body);
+      const email = rawForgotEmail.toLowerCase();
       log('INFO', 'Password reset requested', { email });
 
       const user = await storage.getUserByEmail(email);
