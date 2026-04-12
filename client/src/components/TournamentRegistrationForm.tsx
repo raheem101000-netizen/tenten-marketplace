@@ -357,7 +357,7 @@ export default function TournamentRegistrationForm({
                   Registering...
                 </>
               ) : (
-                "Register Team"
+                config?.steps && config.steps.length > 0 ? "Register Team" : "Register"
               )}
             </Button>
           </form>
