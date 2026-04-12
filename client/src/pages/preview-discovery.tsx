@@ -221,12 +221,12 @@ export default function PreviewDiscovery() {
                         {server.description}
                       </p>
 
-                      {/* Stats row */}
+                      {/* Stats row — member count hidden; uncomment to restore */}
                       <div className="flex items-center gap-3 pt-1 text-xs text-muted-foreground">
-                        <span className="flex items-center gap-1.5">
+                        {/* <span className="flex items-center gap-1.5">
                           <span className="w-2 h-2 rounded-full bg-muted-foreground/50" />
                           {server.memberCount.toLocaleString()} Members
-                        </span>
+                        </span> */}
                         {server.categories[0] && (
                           <Badge variant="secondary" className="text-[10px] h-5 px-1.5">
                             {server.categories[0]}

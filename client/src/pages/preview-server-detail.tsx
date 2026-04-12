@@ -601,13 +601,14 @@ export default function PreviewServerDetail() {
                 </div>
               )}
 
-              <div className="flex items-center gap-3 text-sm text-muted-foreground pt-2 border-t">
+              {/* Member count row — hidden; uncomment to restore */}
+              {/* <div className="flex items-center gap-3 text-sm text-muted-foreground pt-2 border-t">
                 <div className="flex items-center gap-1">
                   <Users className="h-4 w-4" />
                   <span>{members.filter(m => m.username !== "Unknown").length} members</span>
                 </div>
                 <Badge variant="outline">{server.category}</Badge>
-              </div>
+              </div> */}
             </CardContent>
           </Card>
         </main>
