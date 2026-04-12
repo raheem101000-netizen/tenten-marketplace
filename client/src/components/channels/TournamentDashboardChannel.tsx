@@ -678,6 +678,28 @@ export default function TournamentDashboardChannel({ serverId, canManage = false
   // ─────────────────────────────────────────────────────────────────────────────
   const canAccessMatchChat = isOrganizer || isMatchParticipant;
 
+  // Whether the current user is already registered (any non-removed status)
+  const isAlreadyRegistered = registrations.some(
+    (r: any) => r.userId === user?.id && r.status !== 'removed'
+  );
+
+  // Show "Registration is closed" in place of non-overview tab content when:
+  // - The organiser has closed sign-ups, AND
+  // - The viewer is neither an organiser/admin nor an already-registered participant
+  const showRegistrationClosed =
+    !!(selectedTournament?.registrationClosed) && !isOrganizer && !isAlreadyRegistered;
+
+  // Reusable closed message — centered inside the tab area
+  const RegistrationClosedMessage = () => (
+    <div className="flex flex-col items-center justify-center py-20 text-center">
+      <Lock className="h-10 w-10 text-muted-foreground mb-4 opacity-40" />
+      <p className="text-base font-semibold">Registration is closed</p>
+      <p className="text-sm text-muted-foreground mt-1">
+        Sign-ups for this tournament are no longer open.
+      </p>
+    </div>
+  );
+
   // For league/round_robin: participants see only their oldest unresolved match.
   // Organizers always see all matches. Applies only when selectedTournament is loaded.
   const visibleMatchChatList = (() => {
@@ -974,6 +996,7 @@ export default function TournamentDashboardChannel({ serverId, canManage = false
 
           {selectedTournament.format !== 'league' && selectedTournament.format !== 'round_robin' && (
           <TabsContent value="bracket" className="w-full px-4 sm:px-6 py-4">
+            {showRegistrationClosed ? <RegistrationClosedMessage /> : (<>
             {selectedTournamentMatches.length > 0 ? (
               <div>
                 {isOrganizer && (
@@ -1074,8 +1097,8 @@ export default function TournamentDashboardChannel({ serverId, canManage = false
                 </div>
               </Card>
             )}
+            </>)}
           </TabsContent>
-          )}
 
 
           {/* Match Chat tab content — visible to ALL users.
@@ -1083,6 +1106,7 @@ export default function TournamentDashboardChannel({ serverId, canManage = false
               isMatchParticipant: sees only their own match(es) via visibleMatchChatList.
               Others: see an empty state message. */}
           <TabsContent value="match-chat" className="space-y-4 w-full px-4 sm:px-6 pb-4">
+            {showRegistrationClosed ? <RegistrationClosedMessage /> : (<>
             {/* Generate Matches and Create Manual Match for round robin/league */}
             {selectedTournament.format !== 'single_elimination' && (
               <div className="flex items-center gap-2 flex-wrap pb-1">
@@ -1401,9 +1425,11 @@ export default function TournamentDashboardChannel({ serverId, canManage = false
                 </div>
               )
             }
+            </>)}
           </TabsContent>
 
           <TabsContent value="standings" className="w-full px-4 sm:px-6 py-4">
+            {showRegistrationClosed ? <RegistrationClosedMessage /> : (<>
             {isOrganizer && selectedTournament.format !== 'single_elimination' && (
               <div className="flex justify-end pb-3">
                 <Button
@@ -1429,10 +1455,12 @@ export default function TournamentDashboardChannel({ serverId, canManage = false
                 </p>
               </Card>
             )}
+            </>)}
           </TabsContent>
 
 
           <TabsContent value="registrations" className="w-full px-4 sm:px-6 py-4">
+            {showRegistrationClosed ? <RegistrationClosedMessage /> : (<>
             {isOrganizer ? (
               registrations.length > 0 ? (
                 <div className="space-y-4">
@@ -1569,9 +1597,11 @@ export default function TournamentDashboardChannel({ serverId, canManage = false
                 </div>
               </Card>
             )}
+            </>)}
           </TabsContent>
 
           <TabsContent value="participants" className="w-full px-4 sm:px-6 py-4">
+            {showRegistrationClosed ? <RegistrationClosedMessage /> : (<>
             {selectedTournament?.format !== 'single_elimination' && (
               <div className="flex items-center gap-2 flex-wrap pb-4">
                 <Button
@@ -1772,9 +1802,11 @@ export default function TournamentDashboardChannel({ serverId, canManage = false
                 </div>
               </Card>
             )}
+            </>)}
           </TabsContent>
 
           <TabsContent value="teams" className="w-full px-4 sm:px-6 py-4">
+            {showRegistrationClosed ? <RegistrationClosedMessage /> : (<>
             {selectedTournamentTeams.length > 0 ? (
               <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                 {selectedTournamentTeams.map((team) => {
@@ -1827,6 +1859,7 @@ export default function TournamentDashboardChannel({ serverId, canManage = false
                 </p>
               </Card>
             )}
+            </>)}
           </TabsContent>
         </Tabs>
 
