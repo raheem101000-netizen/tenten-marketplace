@@ -126,7 +126,9 @@ export default function ServerPreview() {
                 <h1 className="text-lg font-bold truncate">{server.name}</h1>
                 <Badge variant="outline" className="text-xs">Preview</Badge>
               </div>
-              <p className="text-xs text-muted-foreground">{server.memberCount?.toLocaleString() || 0} members</p>
+              {false && (
+                <p className="text-xs text-muted-foreground">{server.memberCount?.toLocaleString() || 0} members</p>
+              )}
             </div>
           </div>
         </div>
@@ -153,13 +155,15 @@ export default function ServerPreview() {
               <p className="text-muted-foreground text-sm">No welcome message set.</p>
             )}
 
-            <div className="flex items-center gap-3 text-sm text-muted-foreground pt-2 border-t">
-              <div className="flex items-center gap-1">
-                <Users className="h-4 w-4" />
-                <span>{members.length} members</span>
+            {false && (
+              <div className="flex items-center gap-3 text-sm text-muted-foreground pt-2 border-t">
+                <div className="flex items-center gap-1">
+                  <Users className="h-4 w-4" />
+                  <span>{members.length} members</span>
+                </div>
+                <Badge variant="outline">{server.category}</Badge>
               </div>
-              <Badge variant="outline">{server.category}</Badge>
-            </div>
+            )}
           </CardContent>
         </Card>
 
@@ -219,62 +223,64 @@ export default function ServerPreview() {
           </div>
         </div>
 
-        {/* Members Preview */}
-        <Collapsible open={showMembers} onOpenChange={setShowMembers}>
-          <div className="space-y-2">
-            <CollapsibleTrigger asChild>
-              <div className="flex items-center justify-between gap-2 px-2 cursor-pointer hover-elevate rounded-md py-1">
-                <h3 className="text-xs font-semibold text-muted-foreground uppercase tracking-wider flex items-center gap-1">
-                  <Users className="h-3 w-3" />
-                  Members ({members.length})
-                </h3>
-                <ChevronDown className={`h-4 w-4 text-muted-foreground transition-transform ${showMembers ? 'rotate-180' : ''}`} />
-              </div>
-            </CollapsibleTrigger>
-            <CollapsibleContent>
-              <div className="relative mb-2 px-2">
-                <Search className="absolute left-4 top-1/2 -translate-y-1/2 h-3 w-3 text-muted-foreground" />
-                <Input
-                  className="h-8 pl-8 text-xs"
-                  placeholder="Search members..."
-                  value={memberSearchQuery}
-                  onChange={(e) => setMemberSearchQuery(e.target.value)}
-                />
-              </div>
-              <div className="space-y-1">
-                {members
-                  .filter(m => m.username.toLowerCase().includes(memberSearchQuery.toLowerCase()))
-                  .slice(0, 10) // Limit preview
-                  .map((member) => (
-                    <Card
-                      key={member.id}
-                      className="p-2 border-0 shadow-none"
-                    >
-                      <div className="flex items-center gap-3">
-                        <Avatar className="w-6 h-6">
-                          <AvatarImage src={member.avatarUrl || undefined} />
-                          <AvatarFallback>{member.username.charAt(0).toUpperCase()}</AvatarFallback>
-                        </Avatar>
-                        <div className="flex-1 min-w-0">
-                          <div className="flex items-center gap-2">
-                            <span className="font-medium truncate text-sm">{member.username}</span>
-                            {member.isOwner && (
-                              <Crown className="h-3 w-3 text-yellow-500" />
-                            )}
+        {/* Members Preview — hidden; restore by removing {false && ()} wrapper */}
+        {false && (
+          <Collapsible open={showMembers} onOpenChange={setShowMembers}>
+            <div className="space-y-2">
+              <CollapsibleTrigger asChild>
+                <div className="flex items-center justify-between gap-2 px-2 cursor-pointer hover-elevate rounded-md py-1">
+                  <h3 className="text-xs font-semibold text-muted-foreground uppercase tracking-wider flex items-center gap-1">
+                    <Users className="h-3 w-3" />
+                    Members ({members.length})
+                  </h3>
+                  <ChevronDown className={`h-4 w-4 text-muted-foreground transition-transform ${showMembers ? 'rotate-180' : ''}`} />
+                </div>
+              </CollapsibleTrigger>
+              <CollapsibleContent>
+                <div className="relative mb-2 px-2">
+                  <Search className="absolute left-4 top-1/2 -translate-y-1/2 h-3 w-3 text-muted-foreground" />
+                  <Input
+                    className="h-8 pl-8 text-xs"
+                    placeholder="Search members..."
+                    value={memberSearchQuery}
+                    onChange={(e) => setMemberSearchQuery(e.target.value)}
+                  />
+                </div>
+                <div className="space-y-1">
+                  {members
+                    .filter(m => m.username.toLowerCase().includes(memberSearchQuery.toLowerCase()))
+                    .slice(0, 10) // Limit preview
+                    .map((member) => (
+                      <Card
+                        key={member.id}
+                        className="p-2 border-0 shadow-none"
+                      >
+                        <div className="flex items-center gap-3">
+                          <Avatar className="w-6 h-6">
+                            <AvatarImage src={member.avatarUrl || undefined} />
+                            <AvatarFallback>{member.username.charAt(0).toUpperCase()}</AvatarFallback>
+                          </Avatar>
+                          <div className="flex-1 min-w-0">
+                            <div className="flex items-center gap-2">
+                              <span className="font-medium truncate text-sm">{member.username}</span>
+                              {member.isOwner && (
+                                <Crown className="h-3 w-3 text-yellow-500" />
+                              )}
+                            </div>
                           </div>
                         </div>
-                      </div>
-                    </Card>
-                  ))}
-                {members.length > 10 && (
-                  <p className="text-xs text-center text-muted-foreground pt-2">
-                    Join to see all {members.length} members
-                  </p>
-                )}
-              </div>
-            </CollapsibleContent>
-          </div>
-        </Collapsible>
+                      </Card>
+                    ))}
+                  {members.length > 10 && (
+                    <p className="text-xs text-center text-muted-foreground pt-2">
+                      Join to see all {members.length} members
+                    </p>
+                  )}
+                </div>
+              </CollapsibleContent>
+            </div>
+          </Collapsible>
+        )}
 
       </main>
 

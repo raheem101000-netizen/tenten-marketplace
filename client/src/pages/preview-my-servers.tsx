@@ -215,10 +215,12 @@ export default function PreviewMyServers() {
                           {server.description || "No description"}
                         </p>
                         <div className="flex items-center gap-3 pt-1 text-xs text-muted-foreground">
-                          <span className="flex items-center gap-1.5">
-                            <span className="w-2 h-2 rounded-full bg-muted-foreground/50" />
-                            {(server.memberCount || 0).toLocaleString()} Members
-                          </span>
+                          {false && (
+                            <span className="flex items-center gap-1.5">
+                              <span className="w-2 h-2 rounded-full bg-muted-foreground/50" />
+                              {(server.memberCount || 0).toLocaleString()} Members
+                            </span>
+                          )}
                           {categories[0] && (
                             <Badge variant="secondary" className="text-[10px] h-5 px-1.5">
                               {categories[0]}
