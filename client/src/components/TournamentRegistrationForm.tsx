@@ -184,28 +184,6 @@ export default function TournamentRegistrationForm({
     );
   }
 
-  // If no registration config was set up, don't show a form at all
-  if (!config) {
-    return (
-      <Card>
-        <CardContent className="pt-6 text-center">
-          <p className="text-muted-foreground text-sm">Registration is not available for this tournament</p>
-        </CardContent>
-      </Card>
-    );
-  }
-
-  // Show each step as a form section
-  if (!config?.steps || config.steps.length === 0) {
-    return (
-      <Card>
-        <CardContent className="pt-6 text-center">
-          <p className="text-muted-foreground text-sm">Registration is not available for this tournament</p>
-        </CardContent>
-      </Card>
-    );
-  }
-
   // Check if user is already registered (either from query or from 409 error)
   if (userAlreadyRegistered || showAlreadyRegistered) {
     const userRegistration = registrations.find(r => r.userId === user?.id);
@@ -273,8 +251,13 @@ export default function TournamentRegistrationForm({
         <Form {...form}>
           <form onSubmit={form.handleSubmit(onSubmit)} className="space-y-6">
             {/* Show one text input per step */}
+            {(!config?.steps || config.steps.length === 0) && (
+              <p className="text-sm text-muted-foreground text-center py-2">
+                No extra information needed. Click below to complete your registration.
+              </p>
+            )}
             <div className="space-y-4">
-              {config.steps.map((step) => (
+              {(config?.steps ?? []).map((step) => (
                 <FormField
                   key={step.id}
                   control={form.control}
@@ -315,7 +298,7 @@ export default function TournamentRegistrationForm({
                       setSelectedTeamId(val);
                       if (val !== "new") {
                         const team = userTeams.find(t => t.id === val);
-                        if (team && config.steps) {
+                        if (team && config?.steps) {
                           // Try to find a field that looks like "Team Name" and auto-fill it
                           // Check all steps for a "Team Name" field
                           config.steps.forEach(step => {
