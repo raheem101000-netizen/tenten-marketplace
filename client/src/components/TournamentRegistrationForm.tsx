@@ -10,7 +10,7 @@ import { Form, FormControl, FormField, FormItem, FormLabel, FormMessage } from "
 import { useToast } from "@/hooks/use-toast";
 import { useAuth } from "@/contexts/AuthContext";
 import { apiRequest, queryClient } from "@/lib/queryClient";
-import { Loader2, CheckCircle, ArrowRight } from "lucide-react";
+import { Loader2, CheckCircle, ArrowRight, Lock } from "lucide-react";
 import mixpanel from "@/lib/mixpanel";
 import { useLocation } from "wouter";
 import type { RegistrationStep, TeamProfile } from "@shared/schema";
@@ -50,6 +50,12 @@ export default function TournamentRegistrationForm({
   const { data: userTeams = [] } = useQuery<TeamProfile[]>({
     queryKey: [`/api/users/${user?.id}/team-profiles`],
     enabled: !!user?.id,
+  });
+
+  // Fetch tournament to check registrationClosed
+  const { data: tournament } = useQuery<{ registrationClosed?: number }>({
+    queryKey: [`/api/tournaments/${tournamentId}`],
+    enabled: !!tournamentId,
   });
 
   // Fetch registration config with steps
@@ -154,6 +160,25 @@ export default function TournamentRegistrationForm({
       <Card>
         <CardContent className="pt-6 text-center">
           <p className="text-muted-foreground">Loading registration form...</p>
+        </CardContent>
+      </Card>
+    );
+  }
+
+  // Block registration if the organiser has closed sign-ups
+  if (tournament?.registrationClosed) {
+    return (
+      <Card className="border-destructive/30">
+        <CardContent className="pt-6 text-center space-y-3">
+          <div className="w-12 h-12 mx-auto rounded-full bg-destructive/10 flex items-center justify-center">
+            <Lock className="w-6 h-6 text-destructive" />
+          </div>
+          <div>
+            <p className="text-lg font-semibold">Registration Closed</p>
+            <p className="text-sm text-muted-foreground mt-1">
+              This tournament is no longer accepting new participants.
+            </p>
+          </div>
         </CardContent>
       </Card>
     );

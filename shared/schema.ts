@@ -30,6 +30,7 @@ export const tournaments = pgTable("tournaments", {
   region: text("region"),
   rulesAndInfo: text("rules_and_info"),
   isFrozen: integer("is_frozen").default(0),
+  registrationClosed: integer("registration_closed").default(0),
   createdAt: timestamp("created_at").defaultNow().notNull(),
 }, (table) => [
   index("idx_tournaments_server_id").on(table.serverId),

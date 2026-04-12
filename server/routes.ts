@@ -3552,6 +3552,11 @@ export async function registerRoutes(app: Express): Promise<Server> {
         return res.status(403).json({ error: "This tournament is currently frozen. Registrations are not allowed." });
       }
 
+      // Check if registration has been closed by the organiser
+      if (tournament.registrationClosed) {
+        return res.status(403).json({ error: "Registration is closed. This tournament is no longer accepting new participants." });
+      }
+
       const { responses, paymentProofUrl, paymentTransactionId, teamProfileId } = req.body;
 
       // Get registration config to find the team name step

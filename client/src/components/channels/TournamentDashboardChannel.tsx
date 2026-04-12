@@ -79,6 +79,7 @@ export default function TournamentDashboardChannel({ serverId, canManage = false
   const [isCreateMatchDialogOpen, setIsCreateMatchDialogOpen] = useState(false);
   const [isDeleteDialogOpen, setIsDeleteDialogOpen] = useState(false);
   const [isEndTournamentDialogOpen, setIsEndTournamentDialogOpen] = useState(false);
+  const [isCloseSignUpDialogOpen, setIsCloseSignUpDialogOpen] = useState(false);
   const [selectedTournamentId, setSelectedTournamentId] = useState<string | null>(null);
   const [selectedMatchId, setSelectedMatchId] = useState<string | null>(null);
   const [selectedTeam1Id, setSelectedTeam1Id] = useState<string | null>(null);
@@ -223,6 +224,26 @@ export default function TournamentDashboardChannel({ serverId, canManage = false
           : "The tournament has been reopened.",
       });
       setIsEndTournamentDialogOpen(false);
+    },
+    onError: (error: Error) => {
+      toast({ title: "Error", description: error.message, variant: "destructive" });
+    },
+  });
+
+  const toggleRegistrationClosedMutation = useMutation({
+    mutationFn: async ({ tournamentId, closed }: { tournamentId: string; closed: boolean }) => {
+      return apiRequest('PATCH', `/api/tournaments/${tournamentId}`, { registrationClosed: closed ? 1 : 0 });
+    },
+    onSuccess: (_result, variables) => {
+      queryClient.invalidateQueries({ queryKey: ['/api/tournaments'] });
+      queryClient.invalidateQueries({ queryKey: [`/api/servers/${serverId}/tournaments`] });
+      toast({
+        title: variables.closed ? "Sign-up closed" : "Sign-up opened",
+        description: variables.closed
+          ? "Registration is now closed. No new teams can register."
+          : "Registration is now open again.",
+      });
+      setIsCloseSignUpDialogOpen(false);
     },
     onError: (error: Error) => {
       toast({ title: "Error", description: error.message, variant: "destructive" });
@@ -832,6 +853,20 @@ export default function TournamentDashboardChannel({ serverId, canManage = false
                 <Button variant="outline" onClick={() => setIsAwardAchievementDialogOpen(true)} data-testid="button-award-achievement-detail">
                   <Trophy className="h-4 w-4 mr-2" />
                   Award
+                </Button>
+                <Button
+                  variant="outline"
+                  onClick={() => {
+                    if (selectedTournament.registrationClosed) {
+                      toggleRegistrationClosedMutation.mutate({ tournamentId: selectedTournamentId!, closed: false });
+                    } else {
+                      setIsCloseSignUpDialogOpen(true);
+                    }
+                  }}
+                  disabled={toggleRegistrationClosedMutation.isPending}
+                  data-testid="button-toggle-registration"
+                >
+                  {selectedTournament.registrationClosed ? "Open Sign Up" : "Close Sign Up"}
                 </Button>
                 <Button variant="outline" onClick={() => setIsEditDialogOpen(true)} data-testid="button-edit-tournament">
                   Edit
@@ -2023,6 +2058,30 @@ export default function TournamentDashboardChannel({ serverId, canManage = false
                 data-testid="button-confirm-end-tournament"
               >
                 {setTournamentStatusMutation.isPending ? "Ending..." : "End Tournament"}
+              </Button>
+            </div>
+          </DialogContent>
+        </Dialog>
+
+        <Dialog open={isCloseSignUpDialogOpen} onOpenChange={setIsCloseSignUpDialogOpen}>
+          <DialogContent className="max-w-sm">
+            <DialogHeader>
+              <DialogTitle>Close Sign Up?</DialogTitle>
+              <DialogDescription>
+                Are you sure you want to close registrations? No new teams will be able to register after this.
+              </DialogDescription>
+            </DialogHeader>
+            <div className="flex gap-2 justify-end mt-2">
+              <Button variant="outline" onClick={() => setIsCloseSignUpDialogOpen(false)}>
+                Cancel
+              </Button>
+              <Button
+                variant="default"
+                onClick={() => toggleRegistrationClosedMutation.mutate({ tournamentId: selectedTournamentId!, closed: true })}
+                disabled={toggleRegistrationClosedMutation.isPending}
+                data-testid="button-confirm-close-signup"
+              >
+                {toggleRegistrationClosedMutation.isPending ? "Closing..." : "Close Sign Up"}
               </Button>
             </div>
           </DialogContent>
