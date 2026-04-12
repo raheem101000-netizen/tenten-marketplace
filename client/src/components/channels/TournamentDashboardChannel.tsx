@@ -1099,6 +1099,7 @@ export default function TournamentDashboardChannel({ serverId, canManage = false
             )}
             </>)}
           </TabsContent>
+          )}
 
 
           {/* Match Chat tab content — visible to ALL users.
