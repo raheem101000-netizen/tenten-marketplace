@@ -284,8 +284,8 @@ export default function TournamentRegistrationForm({
               ))}
             </div>
 
-            {/* Team Selection Dropdown */}
-            {userTeams.length > 0 && (
+            {/* Team Selection Dropdown — only shown when there are custom registration steps */}
+            {userTeams.length > 0 && config?.steps && config.steps.length > 0 && (
               <div className="space-y-4 pt-2 border-t mt-4">
                 <div className="space-y-2">
                   <FormLabel className="text-base">Join with an Existing Team</FormLabel>
@@ -338,7 +338,7 @@ export default function TournamentRegistrationForm({
               </div>
             )}
 
-            {!userTeams.length && (
+            {!userTeams.length && config?.steps && config.steps.length > 0 && (
               <div className="text-sm text-muted-foreground mt-4 p-4 border rounded-md bg-muted/20">
                 Want to track your team's history? <Link href="/teams/new" className="text-primary hover:underline">Create a Team Profile</Link> first!
               </div>

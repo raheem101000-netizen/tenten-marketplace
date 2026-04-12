@@ -3593,9 +3593,15 @@ export async function registerRoutes(app: Express): Promise<Server> {
         }
       }
 
+      // No team name from responses — fall back to the user's own username (solo registration)
       if (!teamName) {
-        console.error("[REGISTRATION] Team name extraction failed. Responses:", responses, "Config:", config);
-        return res.status(400).json({ error: "Team name is required. Please ensure your registration form has a 'Team Name' field." });
+        const registrant = await storage.getUser(req.session.userId);
+        if (registrant?.username) {
+          teamName = registrant.username;
+        } else {
+          console.error("[REGISTRATION] Team name extraction failed. Responses:", responses, "Config:", config);
+          return res.status(400).json({ error: "Team name is required. Please ensure your registration form has a 'Team Name' field." });
+        }
       }
 
       const existingTeams = await storage.getTeamsByTournament(tournamentId);
