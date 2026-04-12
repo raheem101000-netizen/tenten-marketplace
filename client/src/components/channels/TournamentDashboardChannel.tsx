@@ -232,7 +232,7 @@ export default function TournamentDashboardChannel({ serverId, canManage = false
 
   const toggleRegistrationClosedMutation = useMutation({
     mutationFn: async ({ tournamentId, closed }: { tournamentId: string; closed: boolean }) => {
-      return apiRequest('PATCH', `/api/tournaments/${tournamentId}`, { registrationClosed: closed ? 1 : 0 });
+      return apiRequest('PATCH', `/api/tournaments/${tournamentId}`, { registrationClosed: closed });
     },
     onSuccess: (_result, variables) => {
       queryClient.invalidateQueries({ queryKey: ['/api/tournaments'] });
