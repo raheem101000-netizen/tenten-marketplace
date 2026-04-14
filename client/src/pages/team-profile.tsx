@@ -179,85 +179,35 @@ export default function TeamProfilePage() {
                             )}
                         </div>
 
-                        {/* Team Stats */}
+                        {/* Achievements (replaces stats counters) */}
                         <CardContent className="py-4">
-                            <div className="flex items-center justify-center gap-6 flex-wrap text-center">
-                                {false && (
-                                <div>
-                                    <p className="text-2xl font-bold">{teamData.totalMembers || 0}</p>
-                                    <p className="text-xs text-muted-foreground">Members</p>
-                                </div>
-                                )}
-                                {achievements.length > 0 && (
-                                    <div className="flex justify-center gap-2 flex-wrap">
-                                        {achievements.map((achievement) => {
-                                            const IconComponent = achievementIcons[achievement.category || ""] || Star;
-                                            const colorClass = achievementColors[achievement.category || ""] || "text-primary";
-                                            return (
-                                                <div
-                                                    key={achievement.id}
-                                                    className={`p-2 rounded-full bg-accent/30 ${colorClass}`}
-                                                    title={achievement.title}
-                                                >
-                                                    <IconComponent className="h-5 w-5" />
-                                                </div>
-                                            );
-                                        })}
-                                    </div>
-                                )}
-                                {false && (
-                                <div>
-                                    <p className="text-2xl font-bold">{teamData.totalWins || 0}</p>
-                                    <p className="text-xs text-muted-foreground">Wins</p>
-                                </div>
-                                )}
-                                {false && (
-                                <div>
-                                    <p className="text-2xl font-bold">{teamData.totalTournaments || 0}</p>
-                                    <p className="text-xs text-muted-foreground">Tournaments</p>
-                                </div>
-                                )}
+                            {/* Hidden counters — preserved for later restoration */}
+                            {false && (
+                            <div>
+                                <p className="text-2xl font-bold">{teamData.totalMembers || 0}</p>
+                                <p className="text-xs text-muted-foreground">Members</p>
                             </div>
-                        </CardContent>
-                    </Card>
-
-                    {/* Bio */}
-                    {teamData.bio && (
-                        <Card>
-                            <CardHeader className="pb-2">
-                                <CardTitle className="text-base">About</CardTitle>
-                            </CardHeader>
-                            <CardContent>
-                                <p className="text-sm text-muted-foreground">{teamData.bio}</p>
-                            </CardContent>
-                        </Card>
-                    )}
-
-                    {/* Trophy Case */}
-                    <Card>
-                        <CardHeader className="pb-2">
-                            <CardTitle className="text-base flex items-center gap-2">
-                                <Trophy className="h-5 w-5 text-amber-500" />
-                                Trophy Case
-                            </CardTitle>
-                        </CardHeader>
-                        <CardContent>
+                            )}
+                            {false && (
+                            <div>
+                                <p className="text-2xl font-bold">{teamData.totalWins || 0}</p>
+                                <p className="text-xs text-muted-foreground">Wins</p>
+                            </div>
+                            )}
+                            {false && (
+                            <div>
+                                <p className="text-2xl font-bold">{teamData.totalTournaments || 0}</p>
+                                <p className="text-xs text-muted-foreground">Tournaments</p>
+                            </div>
+                            )}
+                            {/* Achievements section */}
                             {isLoadingAchievements ? (
                                 <p className="text-sm text-muted-foreground text-center py-4">Loading achievements...</p>
-                            ) : achievements.length === 0 ? (
-                                <div className="text-center py-8">
-                                    <Trophy className="h-12 w-12 mx-auto text-muted-foreground/30 mb-3" />
-                                    <p className="text-sm text-muted-foreground">No achievements yet</p>
-                                    <p className="text-xs text-muted-foreground mt-1">
-                                        Share your Profile ID ({teamData.profileId}) with organizers to receive team awards
-                                    </p>
-                                </div>
-                            ) : (
+                            ) : achievements.length === 0 ? null : (
                                 <div className="grid grid-cols-2 gap-3">
                                     {achievements.map((achievement) => {
                                         const IconComponent = achievementIcons[achievement.category || ""] || Star;
                                         const colorClass = achievementColors[achievement.category || ""] || "text-primary";
-
                                         return (
                                             <Card key={achievement.id} className="p-3 bg-accent/30">
                                                 <div className="flex items-start gap-3">
@@ -281,6 +231,20 @@ export default function TeamProfilePage() {
                             )}
                         </CardContent>
                     </Card>
+
+                    {/* Bio */}
+                    {teamData.bio && (
+                        <Card>
+                            <CardHeader className="pb-2">
+                                <CardTitle className="text-base">About</CardTitle>
+                            </CardHeader>
+                            <CardContent>
+                                <p className="text-sm text-muted-foreground">{teamData.bio}</p>
+                            </CardContent>
+                        </Card>
+                    )}
+
+                    {/* Trophy Case — moved into header card above */}
 
                     {/* Team Roster */}
                     {teamData.members && teamData.members.length > 0 && (
