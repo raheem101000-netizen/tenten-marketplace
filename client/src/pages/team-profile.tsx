@@ -182,10 +182,12 @@ export default function TeamProfilePage() {
                         {/* Team Stats */}
                         <CardContent className="py-4">
                             <div className="flex items-center justify-center gap-6 flex-wrap text-center">
+                                {false && (
                                 <div>
                                     <p className="text-2xl font-bold">{teamData.totalMembers || 0}</p>
                                     <p className="text-xs text-muted-foreground">Members</p>
                                 </div>
+                                )}
                                 {achievements.length > 0 && (
                                     <div className="flex justify-center gap-2 flex-wrap">
                                         {achievements.map((achievement) => {
