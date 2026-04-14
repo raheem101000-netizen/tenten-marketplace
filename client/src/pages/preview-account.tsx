@@ -828,14 +828,18 @@ export default function PreviewAccount() {
                     <p className="text-2xl font-bold">{teamMembers.length || selectedTeam.totalMembers || 1}</p>
                     <p className="text-xs text-muted-foreground">Members</p>
                   </div>
+                  {false && (
                   <div className="space-y-1">
                     <p className="text-2xl font-bold">{selectedTeam.totalTournaments || 0}</p>
                     <p className="text-xs text-muted-foreground">Tournaments</p>
                   </div>
+                  )}
+                  {false && (
                   <div className="space-y-1">
                     <p className="text-2xl font-bold">{selectedTeam.totalWins || 0}</p>
                     <p className="text-xs text-muted-foreground">Wins</p>
                   </div>
+                  )}
                 </div>
 
                 <div className="space-y-2">
