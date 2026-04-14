@@ -831,23 +831,40 @@ export class DatabaseStorage implements IStorage {
         )
     ]);
 
-    // 3. For match threads, check that both players are confirmed real players.
-    //    Bracket placeholder slots (team1Id or team2Id is null) must never appear in any inbox.
+    // 3. For match threads, only show matches where:
+    //    a) both players are confirmed (no bracket placeholder slots), AND
+    //    b) the requesting user's team is directly involved (team1Id or team2Id).
+    //    This is the same logic used for round robin — applied identically to single elimination.
     const matchThreads = allThreads.filter(t => t.matchId);
     const confirmedMatchIds = new Set<string>();
     if (matchThreads.length > 0) {
       const matchIds = matchThreads.map(t => t.matchId!);
-      const confirmedMatches = await db
-        .select({ id: matches.id })
-        .from(matches)
-        .where(
-          and(
-            inArray(matches.id, matchIds),
-            isNotNull(matches.team1Id),
-            isNotNull(matches.team2Id)
-          )
-        );
-      confirmedMatches.forEach(m => confirmedMatchIds.add(m.id));
+
+      // Get all team IDs this user belongs to.
+      const userTeamRows = await db
+        .select({ teamId: teamMembers.teamId })
+        .from(teamMembers)
+        .where(eq(teamMembers.userId, userId));
+      const userTeamIds = userTeamRows.map(r => r.teamId);
+
+      if (userTeamIds.length > 0) {
+        const confirmedMatches = await db
+          .select({ id: matches.id })
+          .from(matches)
+          .where(
+            and(
+              inArray(matches.id, matchIds),
+              isNotNull(matches.team1Id),
+              isNotNull(matches.team2Id),
+              or(
+                inArray(matches.team1Id, userTeamIds),
+                inArray(matches.team2Id, userTeamIds)
+              )
+            )
+          );
+        confirmedMatches.forEach(m => confirmedMatchIds.add(m.id));
+      }
+      // If the user is in no teams, confirmedMatchIds stays empty — no match threads shown.
     }
 
     // If user is not approved in any tournament, filter out match threads
