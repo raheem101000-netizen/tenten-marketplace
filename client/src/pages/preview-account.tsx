@@ -824,10 +824,12 @@ export default function PreviewAccount() {
                 </div>
 
                 <div className="grid grid-cols-3 gap-4 text-center">
+                  {false && (
                   <div className="space-y-1">
                     <p className="text-2xl font-bold">{teamMembers.length || selectedTeam.totalMembers || 1}</p>
                     <p className="text-xs text-muted-foreground">Members</p>
                   </div>
+                  )}
                   {false && (
                   <div className="space-y-1">
                     <p className="text-2xl font-bold">{selectedTeam.totalTournaments || 0}</p>
