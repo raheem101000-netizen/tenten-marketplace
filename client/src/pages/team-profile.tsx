@@ -181,7 +181,28 @@ export default function TeamProfilePage() {
 
                         {/* Team Stats */}
                         <CardContent className="py-4">
-                            <div className="flex justify-around text-center">
+                            <div className="flex items-center justify-center gap-6 flex-wrap text-center">
+                                <div>
+                                    <p className="text-2xl font-bold">{teamData.totalMembers || 0}</p>
+                                    <p className="text-xs text-muted-foreground">Members</p>
+                                </div>
+                                {achievements.length > 0 && (
+                                    <div className="flex justify-center gap-2 flex-wrap">
+                                        {achievements.map((achievement) => {
+                                            const IconComponent = achievementIcons[achievement.category || ""] || Star;
+                                            const colorClass = achievementColors[achievement.category || ""] || "text-primary";
+                                            return (
+                                                <div
+                                                    key={achievement.id}
+                                                    className={`p-2 rounded-full bg-accent/30 ${colorClass}`}
+                                                    title={achievement.title}
+                                                >
+                                                    <IconComponent className="h-5 w-5" />
+                                                </div>
+                                            );
+                                        })}
+                                    </div>
+                                )}
                                 {false && (
                                 <div>
                                     <p className="text-2xl font-bold">{teamData.totalWins || 0}</p>
@@ -194,10 +215,6 @@ export default function TeamProfilePage() {
                                     <p className="text-xs text-muted-foreground">Tournaments</p>
                                 </div>
                                 )}
-                                <div>
-                                    <p className="text-2xl font-bold">{teamData.totalMembers || 0}</p>
-                                    <p className="text-xs text-muted-foreground">Members</p>
-                                </div>
                             </div>
                         </CardContent>
                     </Card>
