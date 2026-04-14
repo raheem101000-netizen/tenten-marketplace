@@ -182,14 +182,18 @@ export default function TeamProfilePage() {
                         {/* Team Stats */}
                         <CardContent className="py-4">
                             <div className="flex justify-around text-center">
+                                {false && (
                                 <div>
                                     <p className="text-2xl font-bold">{teamData.totalWins || 0}</p>
                                     <p className="text-xs text-muted-foreground">Wins</p>
                                 </div>
+                                )}
+                                {false && (
                                 <div>
                                     <p className="text-2xl font-bold">{teamData.totalTournaments || 0}</p>
                                     <p className="text-xs text-muted-foreground">Tournaments</p>
                                 </div>
+                                )}
                                 <div>
                                     <p className="text-2xl font-bold">{teamData.totalMembers || 0}</p>
                                     <p className="text-xs text-muted-foreground">Members</p>
