@@ -184,7 +184,7 @@ export default function Register() {
                   <FormItem className="animate-slide-up [animation-delay:100ms]">
                     <div className="flex items-center gap-3">
                       <span className="text-white/70 text-[11px] font-medium tracking-widest uppercase w-[90px] text-right shrink-0">
-                        NAME:
+                        DISPLAY NAME:
                       </span>
                       <FormControl>
                         <Input
