@@ -145,7 +145,7 @@ export default function CreateTournamentDialog({
     onOpenChange(false);
   };
 
-  const canProceedStep1 = name.trim().length > 0 && game.trim().length > 0;
+  const canProceedStep1 = name.trim().length > 0 && game.trim().length > 0 && imageUrl.trim().length > 0;
   const canProceedStep2 = true;
   const canProceedStep3 = !enableRegistration || (registrationConfig !== undefined);
   const totalSteps = 3;
@@ -195,6 +195,7 @@ export default function CreateTournamentDialog({
               <PosterUploadField
                 label="Tournament Poster"
                 value={imageUrl}
+                required
                 onChange={(url, width, height) => {
                   setImageUrl(url);
                   if (width && height) {
@@ -203,6 +204,11 @@ export default function CreateTournamentDialog({
                   }
                 }}
               />
+              {!imageUrl && (
+                <p className="text-sm text-destructive" data-testid="poster-required-message">
+                  A tournament poster is required.
+                </p>
+              )}
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                 <div className="space-y-2">
                   <Label htmlFor="prizeReward">Prize Pool</Label>
