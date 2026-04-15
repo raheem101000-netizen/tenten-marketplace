@@ -360,7 +360,7 @@ export class DatabaseStorage implements IStorage {
   }
 
   async getAllTournaments(): Promise<Tournament[]> {
-    return await db.select().from(tournaments).orderBy(tournaments.createdAt);
+    return await db.select().from(tournaments).orderBy(desc(tournaments.createdAt));
   }
 
   async updateTournament(id: string, data: Partial<Tournament>): Promise<Tournament | undefined> {
@@ -666,7 +666,7 @@ export class DatabaseStorage implements IStorage {
   }
 
   async getAllServers(): Promise<Server[]> {
-    return await db.select().from(servers).orderBy(servers.createdAt);
+    return await db.select().from(servers).orderBy(desc(servers.createdAt));
   }
 
   async getServer(id: string): Promise<Server | undefined> {
