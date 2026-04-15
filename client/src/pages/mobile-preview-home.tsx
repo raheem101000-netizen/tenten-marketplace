@@ -263,7 +263,7 @@ export default function MobilePreviewHome() {
                   {/* Game badge top-left */}
                   {tournament.game && (
                     <div className="absolute top-2 left-2 z-20">
-                      <Badge variant="secondary" className="bg-black/60 hover:bg-black/70 text-white backdrop-blur-sm border-0 text-[10px] px-2 h-5">
+                      <Badge variant="secondary" className="bg-black/60 hover:bg-black/70 text-white backdrop-blur-sm border-0 text-xs px-2.5 h-6">
                         {tournament.game}
                       </Badge>
                     </div>
