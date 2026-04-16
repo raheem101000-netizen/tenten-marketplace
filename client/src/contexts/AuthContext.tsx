@@ -36,7 +36,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     queryFn: getQueryFn({ on401: "returnNull" }),
     retry: false,
     refetchOnWindowFocus: true,
-    staleTime: 5 * 60 * 1000, // 5 minutes - allows caching but not forever
+    staleTime: 0,
   });
 
   useEffect(() => {

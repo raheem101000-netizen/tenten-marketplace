@@ -47,6 +47,7 @@ export default function AdminPanel() {
   // Query to check admin access
   const { data: adminCheck } = useQuery<{ isAdmin: boolean }>({
     queryKey: ["/api/admin/check"],
+    staleTime: 0,
   });
 
   // Check admin access - use isAdmin field
