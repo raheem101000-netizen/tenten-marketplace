@@ -518,7 +518,7 @@ export const users = pgTable("users", {
   isBanned: integer("is_banned").default(0),
   isAdmin: integer("is_admin").default(0),
   canHostTournaments: integer("can_host_tournaments").default(1),
-  canIssueAchievements: integer("can_issue_achievements").default(1),
+  canIssueAchievements: integer("can_issue_achievements").default(0),
   role: text("role", { enum: ["player", "organizer", "admin"] }).default("player"),
   level: integer("level").default(1),
   xp: integer("xp").default(0),
