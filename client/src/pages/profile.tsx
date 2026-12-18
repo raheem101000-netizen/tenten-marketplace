@@ -9,6 +9,7 @@ import { useAuth } from "@/contexts/AuthContext";
 import { ChevronLeft, MessageSquare, UserPlus, UserCheck } from "lucide-react";
 import { useToast } from "@/hooks/use-toast";
 import { FEATURE_MESSAGES_ENABLED } from "@/config/features";
+import { useRequireAuth } from "@/contexts/AuthPromptContext";
 
 interface UserProfile {
   id: string;
@@ -32,12 +33,14 @@ interface Achievement {
 export default function Profile() {
   const [match, params] = useRoute("/profile/:userId");
   const [, setLocation] = useLocation();
+  const requireAuth = useRequireAuth();
   const { user: currentUser } = useAuth();
   const { toast } = useToast();
   const userId = params?.userId;
   const [isFriendRequestSent, setIsFriendRequestSent] = useState(false);
 
   const handleMessage = async () => {
+    if (!requireAuth()) return;
     if (!userProfile) return;
 
     try {
@@ -69,6 +72,7 @@ export default function Profile() {
   };
 
   const handleAddFriend = async () => {
+    if (!requireAuth()) return;
     if (!userProfile || !currentUser) return;
 
     try {

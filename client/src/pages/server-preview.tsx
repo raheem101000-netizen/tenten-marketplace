@@ -14,10 +14,12 @@ import type { Server, Channel, ChannelCategory } from "@shared/schema";
 import { apiRequest, queryClient } from "@/lib/queryClient";
 import { useToast } from "@/hooks/use-toast";
 import { useAuth } from "@/contexts/AuthContext";
+import { useRequireAuth } from "@/contexts/AuthPromptContext";
 
 export default function ServerPreview() {
   const [match, params] = useRoute("/server/:serverId/preview");
   const [, setLocation] = useLocation();
+  const requireAuth = useRequireAuth();
   const serverId = params?.serverId;
   const { user } = useAuth();
   const { toast } = useToast();
@@ -290,7 +292,7 @@ export default function ServerPreview() {
           <Button
             className="w-full"
             size="lg"
-            onClick={() => joinServerMutation.mutate()}
+            onClick={() => requireAuth() && joinServerMutation.mutate()}
             disabled={joinServerMutation.isPending}
           >
             {joinServerMutation.isPending ? "Joining..." : `Join ${server.name}`}

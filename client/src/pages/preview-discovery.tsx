@@ -19,11 +19,13 @@ import { useAuth } from "@/contexts/AuthContext";
 import ImageUploadField from "@/components/ImageUploadField";
 import type { Server } from "@shared/schema";
 import { MobileLayout } from "@/components/layouts/MobileLayout";
+import { useRequireAuth } from "@/contexts/AuthPromptContext";
 
 export default function PreviewDiscovery() {
   const { toast } = useToast();
   const { user } = useAuth();
   const [, setLocation] = useLocation();
+  const requireAuth = useRequireAuth();
   const [searchQuery, setSearchQuery] = useState("");
   const [showSearch, setShowSearch] = useState(false);
   const [createServerOpen, setCreateServerOpen] = useState(false);
@@ -75,6 +77,7 @@ export default function PreviewDiscovery() {
   });
 
   const handleCreateServer = () => {
+    if (!requireAuth()) return;
     if (!serverName.trim()) {
       toast({ title: "Server name required", description: "Please enter a name for your server.", variant: "destructive" });
       return;
@@ -124,7 +127,7 @@ export default function PreviewDiscovery() {
                 >
                   <Search className="w-4 h-4" />
                 </Button>
-                <Button size="icon" variant="ghost" className="w-8 h-8" onClick={() => setCreateServerOpen(true)} data-testid="button-create-server">
+                <Button size="icon" variant="ghost" className="w-8 h-8" onClick={() => requireAuth() && setCreateServerOpen(true)} data-testid="button-create-server">
                   <Plus className="w-4 h-4" />
                 </Button>
               </div>

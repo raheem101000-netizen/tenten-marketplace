@@ -6,6 +6,10 @@ import { QueryClientProvider } from "@tanstack/react-query";
 import { Toaster } from "@/components/ui/toaster";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import { AuthProvider, useAuth } from "@/contexts/AuthContext";
+import { AuthPromptProvider } from "@/contexts/AuthPromptContext";
+import { isBrowsingAsGuest, peekReturnTo } from "@/lib/authPrompt";
+import { GuestBar } from "@/components/GuestBar";
+import { GuestBlocked } from "@/components/GuestBlocked";
 import NotFound from "@/pages/not-found";
 import Login from "@/pages/login";
 import Register from "@/pages/register";
@@ -50,6 +54,7 @@ function LazyLoadFallback() {
   return <AppShellLoader />;
 }
 
+/** Pages that need an account: guests get the "Create an account" pop-up instead. */
 function ProtectedRoute({ component: Component, ...rest }: { component: any }) {
   const { isAuthenticated, isLoading } = useAuth();
 
@@ -58,7 +63,7 @@ function ProtectedRoute({ component: Component, ...rest }: { component: any }) {
   }
 
   if (!isAuthenticated) {
-    return <Redirect to="/login" />;
+    return <GuestBlocked />;
   }
 
   return <Component {...rest} />;
@@ -75,10 +80,10 @@ function Router() {
     <Suspense fallback={<LazyLoadFallback />}>
       <Switch>
         <Route path="/register">
-          {() => isAuthenticated ? <Redirect to="/" /> : <Register />}
+          {() => isAuthenticated ? <Redirect to={peekReturnTo()} /> : <Register />}
         </Route>
         <Route path="/login">
-          {() => isAuthenticated ? <Redirect to="/" /> : <Login />}
+          {() => isAuthenticated ? <Redirect to={peekReturnTo()} /> : <Login />}
         </Route>
         <Route path="/forgot-password">
           <ForgotPassword />
@@ -107,7 +112,7 @@ function Router() {
           {() => <ProtectedRoute component={TeamBuilder} />}
         </Route>
         <Route path="/tournament/:tournamentId/match/:matchId">
-          {() => <ProtectedRoute component={TournamentMatch} />}
+          {() => <TournamentMatch />}
         </Route>
         <Route path="/tournament/:id/register">
           {() => <ProtectedRoute component={TournamentRegister} />}
@@ -122,10 +127,11 @@ function Router() {
           {() => <ProtectedRoute component={AdminPanel} />}
         </Route>
         <Route path="/">
-          {() => <ProtectedRoute component={MobilePreviewHome} />}
+          {/* The front door: logged-out visitors see the login page first, unless they chose "Just browse". */}
+          {() => (isAuthenticated || isBrowsingAsGuest() ? <MobilePreviewHome /> : <Redirect to="/login" replace />)}
         </Route>
         <Route path="/discovery">
-          {() => <ProtectedRoute component={PreviewDiscovery} />}
+          {() => <PreviewDiscovery />}
         </Route>
         <Route path="/messages">
           {() => <ProtectedRoute component={PreviewMessages} />}
@@ -134,7 +140,7 @@ function Router() {
           {() => <ProtectedRoute component={PreviewMyServers} />}
         </Route>
         <Route path="/server/:serverId">
-          {() => <ProtectedRoute component={PreviewServerDetail} />}
+          {() => <PreviewServerDetail />}
         </Route>
         <Route path="/server/:serverId/settings">
           {() => <ProtectedRoute component={ServerSettings} />}
@@ -162,7 +168,7 @@ function Router() {
         </Route>
 
         <Route path="/profile/:userId">
-          {() => <ProtectedRoute component={Profile} />}
+          {() => <Profile />}
         </Route>
         <Route path="/notifications">
           {() => <ProtectedRoute component={MobilePreviewNotifications} />}
@@ -203,6 +209,7 @@ function App() {
   return (
     <QueryClientProvider client={queryClient}>
       <AuthProvider>
+        <AuthPromptProvider>
         <TooltipProvider>
           <Suspense fallback={null}>
             <div className="fixed inset-0 z-50 pointer-events-none">
@@ -223,12 +230,14 @@ function App() {
           </Suspense>
           <div className="flex flex-col min-h-screen w-full bg-background text-foreground">
             {/* Desktop Header / Mobile Header handled per page */}
+            <GuestBar />
             <div className="flex-1 flex flex-col min-h-0 bg-background">
               <Router />
             </div>
           </div>
           <Toaster />
         </TooltipProvider>
+        </AuthPromptProvider>
       </AuthProvider>
     </QueryClientProvider>
   );

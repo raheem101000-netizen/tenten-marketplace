@@ -20,6 +20,7 @@ import { useAuth } from "@/contexts/AuthContext";
 import { LogoTenOnTen } from "@/components/LogoTenOnTen";
 import { useState, useEffect } from "react";
 import { CheckCircle2, XCircle, Loader2 } from "lucide-react";
+import { chooseToBrowse, takeReturnTo, withNext } from "@/lib/authPrompt";
 
 const registerSchema = z.object({
   fullName: z.string().min(2, "Full name must be at least 2 characters"),
@@ -131,7 +132,7 @@ export default function Register() {
           title: "Account created!",
           description: "You're now logged in.",
         });
-        setLocation("/");
+        setLocation(takeReturnTo());
       } else {
         const retryUser = await refetchUser();
         if (retryUser) {
@@ -140,7 +141,7 @@ export default function Register() {
             title: "Account created!",
             description: "You're now logged in.",
           });
-          setLocation("/");
+          setLocation(takeReturnTo());
         }
       }
     },
@@ -342,13 +343,24 @@ export default function Register() {
                   {registerMutation.isPending ? "CREATING..." : "CREATE ACCOUNT"}
                 </Button>
               </div>
+              <div className="pt-3 pl-[102px] animate-slide-up [animation-delay:325ms]">
+                <Button
+                  type="button"
+                  variant="outline"
+                  className="w-full bg-transparent text-gray-200 font-semibold uppercase tracking-widest rounded-full h-10 text-sm border-2 border-white/40 hover:bg-white/10 hover:text-white hover:border-white transition-all duration-300 hover:scale-105 active:scale-95"
+                  onClick={() => { chooseToBrowse(); setLocation(takeReturnTo()); }}
+                  data-testid="button-just-browse"
+                >
+                  Just browse
+                </Button>
+              </div>
 
               <div className="text-center text-xs text-gray-400 pt-2 animate-slide-up [animation-delay:350ms]">
                 Already have an account?{" "}
                 <button
                   type="button"
                   className="text-white underline-offset-4 hover:underline hover:text-primary transition-colors"
-                  onClick={() => setLocation("/login")}
+                  onClick={() => setLocation(withNext("/login"))}
                   data-testid="link-login"
                 >
                   Log in

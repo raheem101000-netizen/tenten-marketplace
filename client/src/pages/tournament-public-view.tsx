@@ -3,6 +3,9 @@ import { useQuery } from "@tanstack/react-query";
 import { Button } from "@/components/ui/button";
 import { Trophy, X, Clock, Users, Laptop, MapPin, Gamepad2, Ticket, Globe } from "lucide-react";
 import type { Tournament as SchemaTournament, Team, Match, Registration } from "@shared/schema";
+import { useRequireAuth } from "@/contexts/AuthPromptContext";
+import BracketView from "@/components/BracketView";
+import StandingsTable from "@/components/StandingsTable";
 
 type Tournament = SchemaTournament & {
   description?: string;
@@ -13,6 +16,7 @@ type Tournament = SchemaTournament & {
 export default function TournamentPublicView() {
   const [match, params] = useRoute("/tournament/:id/view");
   const [, setLocation] = useLocation();
+  const requireAuth = useRequireAuth();
   const tournamentId = params?.id;
 
   const { data: tournament } = useQuery<Tournament>({
@@ -22,6 +26,17 @@ export default function TournamentPublicView() {
 
   const { data: registrations = [] } = useQuery<Registration[]>({
     queryKey: [`/api/tournaments/${tournamentId}/registrations`],
+    enabled: !!tournamentId,
+  });
+
+  // Bracket and standings: read-only for everyone (editing stays in the organizer's dashboard)
+  const { data: matches = [] } = useQuery<Match[]>({
+    queryKey: [`/api/tournaments/${tournamentId}/matches`],
+    enabled: !!tournamentId,
+  });
+
+  const { data: teams = [] } = useQuery<Team[]>({
+    queryKey: [`/api/tournaments/${tournamentId}/teams`],
     enabled: !!tournamentId,
   });
 
@@ -157,10 +172,29 @@ export default function TournamentPublicView() {
           {/* Register Button */}
           <Button
             className="w-full bg-gradient-to-r from-blue-600 to-blue-500 hover:from-blue-500 hover:to-blue-400 text-white font-bold h-11 rounded-xl shadow-lg shadow-blue-900/30 transition-all hover:shadow-blue-900/50"
-            onClick={() => setLocation(`/tournament/${tournamentId}/register`)}
+            onClick={() => requireAuth() && setLocation(`/tournament/${tournamentId}/register`)}
           >
             Register Now
           </Button>
+
+          {matches.length > 0 && (
+            <section className="space-y-2 pt-2" data-testid="section-bracket">
+              <h2 className="text-sm font-semibold text-white/80">Bracket</h2>
+              <BracketView
+                matches={matches}
+                teams={teams}
+                format={tournament.format === "league" ? "round_robin" : tournament.format}
+                onMatchClick={(id) => setLocation(`/tournament/${tournamentId}/match/${id}`)}
+              />
+            </section>
+          )}
+
+          {teams.length > 0 && (
+            <section className="space-y-2 pt-2" data-testid="section-standings">
+              <h2 className="text-sm font-semibold text-white/80">Standings</h2>
+              <StandingsTable teams={teams as any} tournamentId={tournament.id} />
+            </section>
+          )}
         </div>
       </div>
     </div>

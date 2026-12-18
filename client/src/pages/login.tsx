@@ -18,6 +18,7 @@ import { useToast } from "@/hooks/use-toast";
 import { useAuth } from "@/contexts/AuthContext";
 import { LogoTenOnTen } from "@/components/LogoTenOnTen";
 import { queryClient } from "@/lib/queryClient";
+import { chooseToBrowse, takeReturnTo, withNext } from "@/lib/authPrompt";
 
 
 const loginSchema = z.object({
@@ -65,8 +66,8 @@ export default function Login() {
         description: "You've successfully logged in.",
       });
 
-      // Navigate immediately using wouter's setLocation for a smoother transition
-      setLocation("/");
+      // Back to the page the visitor was on before logging in (home if none)
+      setLocation(takeReturnTo());
     },
     onError: (error: any) => {
       // Handle unverified email response
@@ -190,6 +191,17 @@ export default function Login() {
                     {loginMutation.isPending ? "ENTERING..." : "ENTER"}
                   </Button>
                 </div>
+                <div className="flex justify-center pt-3 animate-slide-up [animation-delay:350ms]">
+                  <Button
+                    type="button"
+                    variant="outline"
+                    className="w-[200px] bg-transparent text-gray-200 font-medium uppercase tracking-widest rounded-full h-9 text-xs border-2 border-white/30 hover:bg-white/10 hover:text-white hover:border-white/50 transition-all duration-300 hover:scale-105 active:scale-95"
+                    onClick={() => { chooseToBrowse(); setLocation(takeReturnTo()); }}
+                    data-testid="button-just-browse"
+                  >
+                    Just browse
+                  </Button>
+                </div>
               </div>
 
               <div className="text-center text-xs text-gray-400 pt-2 animate-slide-up [animation-delay:400ms]">
@@ -197,7 +209,7 @@ export default function Login() {
                 <button
                   type="button"
                   className="text-white underline-offset-4 hover:underline hover:text-primary transition-colors"
-                  onClick={() => setLocation("/register")}
+                  onClick={() => setLocation(withNext("/register"))}
                   data-testid="link-register"
                 >
                   Create account

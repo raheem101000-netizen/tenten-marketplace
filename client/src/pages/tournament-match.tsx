@@ -117,7 +117,8 @@ export default function TournamentMatch() {
   // Fetch messages for the match
   const { data: chatMessages = [], isLoading: messagesLoading, error: messagesError } = useQuery<ChatMessage[]>({
     queryKey: ["/api/matches", matchId, "messages"],
-    enabled: !!matchId,
+    // Match chat is for the players and organizers only; guests just see the match.
+    enabled: !!matchId && !!currentUser,
     queryFn: async () => {
       if (!matchId) {
         console.log(`[DASHBOARD-CHAT-FETCH] No matchId`);
@@ -250,8 +251,9 @@ export default function TournamentMatch() {
   }
 
   const { match: m, tournament, team1, team2, team1Players, team2Players } = matchDetails;
-  const isTeam1Manager = currentUser?.id === (team1 as any).managerId;
-  const isTeam2Manager = currentUser?.id === (team2 as any).managerId;
+  // Guests never get score buttons (undefined === undefined used to match).
+  const isTeam1Manager = !!currentUser && currentUser.id === (team1 as any).managerId;
+  const isTeam2Manager = !!currentUser && currentUser.id === (team2 as any).managerId;
 
   const navigateToMatchChat = () => {
     setLocation(`/messages?matchId=${matchId}`);

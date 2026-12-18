@@ -33,6 +33,7 @@ import { ImageGrid } from "@/components/chat/ImageGrid";
 
 import { motion, AnimatePresence } from "framer-motion";
 import { isToday, isYesterday, format, isSameDay } from "date-fns";
+import { useRequireAuth } from "@/contexts/AuthPromptContext";
 
 const formatMessageDate = (date: Date) => {
   if (isToday(date)) return "Today";
@@ -123,6 +124,7 @@ function renderMessageWithLinks(text: string): JSX.Element {
 
 export default function ChatChannel({ channelId, threadId, isPreview = false }: ChatChannelProps) {
   const { user } = useAuth();
+  const requireAuth = useRequireAuth();
   const { toast } = useToast();
   const queryClient = useQueryClient();
   const [messageInput, setMessageInput] = useState("");
@@ -300,6 +302,7 @@ export default function ChatChannel({ channelId, threadId, isPreview = false }: 
 
   const handleSendMessage = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (!requireAuth()) return;
 
     if (!messageInput.trim() && !stagedImage) return;
 
@@ -672,7 +675,16 @@ export default function ChatChannel({ channelId, threadId, isPreview = false }: 
             </div>
           )}
 
-          {isPreview ? (
+          {!user ? (
+            <button
+              type="button"
+              onClick={() => requireAuth()}
+              className="w-full p-4 bg-muted/30 rounded-full text-center text-sm text-muted-foreground border border-dashed hover:bg-muted/50"
+              data-testid="button-guest-chat"
+            >
+              Log in or create an account to chat
+            </button>
+          ) : isPreview ? (
             <div className="w-full p-4 bg-muted/30 rounded-full text-center text-sm text-muted-foreground border border-dashed">
               Join the server to send messages
             </div>

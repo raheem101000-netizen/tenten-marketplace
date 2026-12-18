@@ -17,6 +17,7 @@ type EnrichedTournament = Tournament & { organizerAvatarUrl?: string | null };
 import { useToast } from "@/hooks/use-toast";
 import { useAuth } from "@/contexts/AuthContext";
 import { apiRequest, queryClient } from "@/lib/queryClient";
+import { useRequireAuth } from "@/contexts/AuthPromptContext";
 
 export default function MobilePreviewHome() {
   const [selectedTournament, setSelectedTournament] = useState<Tournament | null>(null);
@@ -24,6 +25,7 @@ export default function MobilePreviewHome() {
   const [selectedGames, setSelectedGames] = useState<string[]>([]);
   const [filtersExpanded, setFiltersExpanded] = useState(false);
   const [, setLocation] = useLocation();
+  const requireAuth = useRequireAuth();
   const { toast } = useToast();
 
   const { data: tournaments, isLoading } = useQuery<EnrichedTournament[]>({
@@ -97,15 +99,13 @@ export default function MobilePreviewHome() {
   };
 
   const handleJoinTournament = (tournamentId: string) => {
+    if (!requireAuth()) return;
     setLocation(`/tournament/${tournamentId}/register`);
   };
 
   const handleToggleSave = async (e: React.MouseEvent, tournamentId: string) => {
     e.stopPropagation();
-    if (!user) {
-      toast({ title: "Login required", description: "Please login to save tournaments", variant: "destructive" });
-      return;
-    }
+    if (!requireAuth()) return;
 
     const isSaved = savedTournaments?.some(st => st.id === tournamentId);
 
@@ -510,12 +510,30 @@ export default function MobilePreviewHome() {
                 data-testid="modal-button-join"
                 onClick={() => {
                   if (selectedTournament) {
-                    setLocation(`/tournament/${selectedTournament.id}/register`);
+                    const id = selectedTournament.id;
                     setSelectedTournament(null);
+                    if (!requireAuth()) return;
+                    setLocation(`/tournament/${id}/register`);
                   }
                 }}
               >
                 Register Now
+              </Button>
+
+              {/* Bracket, standings and matches: open to everyone */}
+              <Button
+                variant="outline"
+                className="w-full h-10 rounded-xl"
+                data-testid="modal-button-view"
+                onClick={() => {
+                  if (selectedTournament) {
+                    const id = selectedTournament.id;
+                    setSelectedTournament(null);
+                    setLocation(`/tournament/${id}/view`);
+                  }
+                }}
+              >
+                Bracket &amp; standings
               </Button>
             </div>
           </DialogContent>

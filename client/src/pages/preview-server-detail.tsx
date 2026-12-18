@@ -27,6 +27,7 @@ import { ScrollArea } from "@/components/ui/scroll-area";
 import { apiRequest, queryClient } from "@/lib/queryClient";
 import { useToast } from "@/hooks/use-toast";
 import { ChannelSettingsDialog } from "@/components/ChannelSettingsDialog";
+import { useRequireAuth } from "@/contexts/AuthPromptContext";
 
 export default function PreviewServerDetail() {
   const [match, params] = useRoute("/server/:serverId");
@@ -50,6 +51,7 @@ export default function PreviewServerDetail() {
 
   const { user } = useAuth();
   const currentUserId = user?.id;
+  const requireAuth = useRequireAuth();
   const { toast } = useToast();
 
   const { data: userPermissions, isError: permissionsError, isLoading: permissionsLoading } = useQuery<{ permissions: string[] }>({
@@ -531,7 +533,7 @@ export default function PreviewServerDetail() {
                 <Button
                   size="sm"
                   variant="ghost"
-                  onClick={() => setLeaveServerDialogOpen(true)}
+                  onClick={() => requireAuth() && setLeaveServerDialogOpen(true)}
                   className="text-destructive hover:text-destructive"
                   data-testid="button-leave-server-welcome"
                 >
@@ -1026,7 +1028,7 @@ export default function PreviewServerDetail() {
               <Button
                 size="sm"
                 variant="ghost"
-                onClick={() => setLeaveServerDialogOpen(true)}
+                onClick={() => requireAuth() && setLeaveServerDialogOpen(true)}
                 className="text-destructive hover:text-destructive"
                 data-testid="button-leave-server"
               >
@@ -1129,6 +1131,7 @@ export default function PreviewServerDetail() {
                             size="sm"
                             onClick={(e) => {
                               e.stopPropagation();
+                              if (!requireAuth()) return;
                               setLocation(`/tournament/${tournament.id}/register`);
                             }}
                             data-testid={`button-join-tournament-${tournament.id}`}

@@ -1,4 +1,5 @@
 import { QueryClient, QueryFunction } from "@tanstack/react-query";
+import { requestAuthPrompt } from "@/lib/authPrompt";
 
 async function throwIfResNotOk(res: Response) {
   if (!res.ok) {
@@ -18,6 +19,11 @@ export async function apiRequest<T = any>(
     body: data ? JSON.stringify(data) : undefined,
     credentials: "include",
   });
+
+  // Not logged in: every action ends here, so show the "Create an account" pop-up.
+  if (res.status === 401 && !url.startsWith("/api/auth/")) {
+    requestAuthPrompt();
+  }
 
   await throwIfResNotOk(res);
 
