@@ -21,6 +21,99 @@ import { sendVerificationEmail, sendPasswordResetEmail } from "./email.js";
 import { cache, CACHE_KEYS, CACHE_TTL } from "./cache.js";
 import { startTrace, endTrace, log, metric, flush } from "./lib/skyview.js";
 
+import { canAccessMatch } from "./match-access.js";
+import {
+  canAccessThread,
+  canManageServer,
+  canManageTeam,
+  canManageTournament,
+  canViewChannel,
+  canViewServer,
+  canViewTournament,
+  getCategory,
+  getChatMessage,
+  getFriendRequest,
+  getInvite,
+  getRole,
+  getThreadMessage,
+  isAdminId,
+  isBannedFromServer,
+  isServerMember,
+  isSiteAdmin,
+  needsAdminCheck,
+  scrubUsers,
+  visibleChannels,
+  visibleServers,
+} from "./authz.js";
+
+/** The only writes a visitor may make without logging in. */
+const PUBLIC_WRITES = new Set([
+  "POST /api/auth/register",
+  "POST /api/auth/login",
+  "POST /api/auth/logout",
+  "POST /api/auth/forgot-password",
+  "POST /api/auth/reset-password",
+  "POST /api/auth/resend-verification",
+]);
+
+const deny = (res: any, what: string) => res.status(403).json({ error: `Not authorized to ${what}` });
+
+/** Only the account's owner or an admin may change an account. */
+async function selfOrAdmin(req: any, res: any): Promise<{ admin: boolean } | null> {
+  const me = req.session.userId;
+  const admin = await isAdminId(me);
+  if (me !== req.params.id && !admin) {
+    res.status(403).json({ error: "You can only change your own account" });
+    return null;
+  }
+  return { admin };
+}
+
+/** Guests do not see private tournaments. */
+const forViewer = <T extends { visibility?: string | null }>(list: T[], userId?: string) =>
+  userId ? list : list.filter((t) => t.visibility !== "private");
+
+/** What everyone may see of someone else's registration: no form answers, contact or payment details. */
+const publicRegistration = (r: Record<string, any>) => {
+  const {
+    responses: _responses,
+    contactEmail: _contactEmail,
+    paymentProofUrl: _paymentProofUrl,
+    paymentTransactionId: _paymentTransactionId,
+    ...rest
+  } = r;
+  return rest;
+};
+
+/** Match facts (teams, scores) are public for public tournaments; otherwise players and organizers only. */
+async function canViewMatch(matchId: string, userId: string | undefined) {
+  const match = await storage.getMatch(matchId);
+  if (!match) return true; // let the route answer 404
+  const tournament = await storage.getTournament(match.tournamentId);
+  if (tournament && tournament.visibility !== "private") return true;
+  return !!userId && (await canAccessMatch(userId, matchId));
+}
+
+/** Organizer/staff/admin of the match's tournament. */
+async function managesMatch(matchId: string, userId: string | undefined) {
+  const match = await storage.getMatch(matchId);
+  return !!match && (await canManageTournament(match.tournamentId, userId));
+}
+
+/**
+ * Admins, users an admin allowed to issue achievements, and the organizer or
+ * staff of the tournament/server the award is for.
+ */
+async function canAward(userId: string, body: any): Promise<boolean> {
+  const user = await storage.getUser(userId);
+  if (!user) return false;
+  if (isSiteAdmin(user) || user.canIssueAchievements) return true;
+  if (body?.tournamentId && (await canManageTournament(body.tournamentId, userId))) return true;
+  if (body?.serverId && (await canManageServer(body.serverId, userId, "manage_tournaments")))
+    return true;
+  return false;
+}
+
 const generalRateLimiter = rateLimit({
   windowMs: 60 * 1000,
   max: 100000, // INCREASED for Load Testing: 5000 -> 100000
@@ -180,41 +273,23 @@ async function createMatchThreadsForAllMembers(
   }
 }
 
-async function canAccessMatch(userId: string, matchId: string): Promise<boolean> {
-  const match = await storage.getMatch(matchId);
-  if (!match) return false;
-
-  const user = await storage.getUser(userId);
-  if (user?.isAdmin || user?.role === "admin") return true;
-
-  const participantIds = new Set<string>();
-
-  if (match.team1Id) {
-    const team1Members = await storage.getMembersByTeam(match.team1Id);
-    for (const member of team1Members) participantIds.add(member.userId);
-  }
-
-  if (match.team2Id) {
-    const team2Members = await storage.getMembersByTeam(match.team2Id);
-    for (const member of team2Members) participantIds.add(member.userId);
-  }
-
-  if (participantIds.has(userId)) return true;
-
-  const tournament = await storage.getTournament(match.tournamentId);
-  if (!tournament) return false;
-
-  if (tournament.organizerId === userId) return true;
-
-  if (tournament.serverId) {
-    const server = await storage.getServer(tournament.serverId);
-    if (server?.ownerId === userId) return true;
-  }
-
-  return false;
-}
 
 export async function registerRoutes(app: Express): Promise<Server> {
+  // Every JSON response: strip password hashes and tokens from user rows,
+  // and other people's email and admin flags unless the viewer is an admin.
+  app.use((req, res, next) => {
+    const send = res.json.bind(res);
+    res.json = ((body: unknown) => {
+      const viewerId = req.session?.userId;
+      if (!needsAdminCheck(body, viewerId)) return send(scrubUsers(body, viewerId, false));
+      isAdminId(viewerId)
+        .catch(() => false)
+        .then((admin) => send(scrubUsers(body, viewerId, admin)));
+      return res;
+    }) as typeof res.json;
+    next();
+  });
+
   // SkyView Tracing Middleware
   // Must be first to capture all requests
   const { startTrace, endTrace, log, metric, flush, logError } = await import("./lib/skyview.js");
@@ -369,6 +444,15 @@ export async function registerRoutes(app: Express): Promise<Server> {
   app.patch('/api/*', writeRateLimiter);
   app.delete('/api/*', writeRateLimiter);
 
+  // Every write needs a login, except signing up, logging in and password/email recovery.
+  app.use("/api", (req, res, next) => {
+    if (req.method === "GET" || req.method === "HEAD" || req.method === "OPTIONS") return next();
+    if (req.session?.userId) return next();
+    const path = req.originalUrl.split("?")[0].replace(/\/+$/, "");
+    if (PUBLIC_WRITES.has(`${req.method} ${path}`)) return next();
+    return res.status(401).json({ error: "Authentication required" });
+  });
+
   // Lazy-load proxy middleware on first request to avoid blocking startup on Node v25+
   app.use('/expo-app', async (req, res, next) => {
     if (!_proxyMiddlewareInstance) {
@@ -491,6 +575,11 @@ export async function registerRoutes(app: Express): Promise<Server> {
 
     // Handle channel connections
     if (channelId) {
+      if (!(await canViewChannel(await storage.getChannel(channelId), userInfo.userId))) {
+        ws.send(JSON.stringify({ error: "Forbidden" }));
+        ws.close(1008, "Forbidden");
+        return;
+      }
       if (!channelConnections.has(channelId)) {
         channelConnections.set(channelId, new Set());
       }
@@ -1174,7 +1263,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
       if (cached) {
         log('INFO', 'Tournaments fetched from cache', { count: cached.length });
         endTrace('OK');
-        return res.json(cached);
+        return res.json(forViewer(cached, req.session.userId));
       }
       const allTournaments = await storage.getAllTournaments();
 
@@ -1197,7 +1286,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
       cache.set(CACHE_KEYS.TOURNAMENTS_PUBLIC, enrichedTournaments, 300); // 5 minutes cache
       log('INFO', 'Tournaments fetched from DB', { count: enrichedTournaments.length });
       endTrace('OK');
-      res.json(enrichedTournaments);
+      res.json(forViewer(enrichedTournaments, req.session.userId));
     } catch (error: any) {
       logError(error, { endpoint: req?.method + " " + req?.path, userId: req?.session?.userId });
       log('ERROR', 'Failed to fetch tournaments', { error: error.message });
@@ -1210,7 +1299,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
   app.get("/api/tournaments/:id", async (req, res) => {
     try {
       const tournament = await storage.getTournament(req.params.id);
-      if (!tournament) {
+      if (!tournament || !canViewTournament(tournament, req.session.userId)) {
         log('WARN', 'Tournament not found', { tournamentId: req.params.id });
         endTrace('ERROR');
         return res.status(404).json({ error: "Tournament not found" });
@@ -1238,23 +1327,21 @@ export async function registerRoutes(app: Express): Promise<Server> {
         return res.status(404).json({ error: "Tournament not found" });
       }
 
-      // Allow: tournament organizer, server owner, or member with manage_tournaments in tournament's server
-      const userId = req.session.userId;
-      let canManage = existing.organizerId === userId;
-      if (!canManage && existing.serverId) {
-        const server = await storage.getServer(existing.serverId);
-        if (server?.ownerId === userId) canManage = true;
-        if (!canManage) {
-          const perms = await storage.getEffectivePermissions(existing.serverId, userId);
-          if (perms.includes("manage_tournaments")) canManage = true;
-        }
-      }
-      if (!canManage) {
+      // Allow: tournament organizer, server owner, member with manage_tournaments in the tournament's server, or a site admin
+      if (!(await canManageTournament(existing, req.session.userId))) {
         return res.status(403).json({ error: "Only the tournament organizer, server owner, or Tournament Manager can edit this tournament" });
       }
 
       // Parse date strings back to Date objects if present
       const updateData = { ...req.body };
+      delete updateData.id;
+      delete updateData.createdAt;
+      // Ownership can only be moved by an admin.
+      if (!(await isAdminId(req.session.userId))) {
+        delete updateData.organizerId;
+        delete updateData.organizerName;
+        delete updateData.serverId;
+      }
       if (updateData.startDate && typeof updateData.startDate === 'string') {
         updateData.startDate = new Date(updateData.startDate);
       }
@@ -1283,27 +1370,10 @@ export async function registerRoutes(app: Express): Promise<Server> {
         return res.status(404).json({ error: "Tournament not found" });
       }
 
-      // Check if the user is the organizer or server owner
-      // Accept userId from query parameter or request body
-      const userId = req.query.userId as string || req.body?.userId;
-      if (!userId) {
-        return res.status(401).json({ error: "User ID required" });
-      }
-
-      // Check organizer permission
-      if (tournament.organizerId !== userId) {
-        if (tournament.serverId) {
-          const server = await storage.getServer(tournament.serverId);
-          const isServerOwner = server?.ownerId === userId;
-          if (!isServerOwner) {
-            const perms = await storage.getEffectivePermissions(tournament.serverId, userId);
-            if (!perms.includes("manage_tournaments")) {
-              return res.status(403).json({ error: "Only the tournament organizer, server owner, or Tournament Manager can delete this tournament" });
-            }
-          }
-        } else {
-          return res.status(403).json({ error: "Only the tournament organizer can delete this tournament" });
-        }
+      // The logged-in user (never a userId sent by the client) must be the
+      // organizer, the server's owner or staff with manage_tournaments, or an admin.
+      if (!(await canManageTournament(tournament, req.session.userId))) {
+        return res.status(403).json({ error: "Only the tournament organizer, server owner, or Tournament Manager can delete this tournament" });
       }
 
       await storage.deleteTournament(req.params.id);
@@ -1668,6 +1738,11 @@ export async function registerRoutes(app: Express): Promise<Server> {
 
   app.put("/api/tournaments/:id/registration/config", async (req, res) => {
     try {
+      if (!(await canManageTournament(req.params.id, req.session.userId))) {
+        return res
+          .status(403)
+          .json({ error: "Only the organizer can change the registration form" });
+      }
       const { id } = req.params;
       const registrationConfig = req.body;
 
@@ -1753,6 +1828,10 @@ export async function registerRoutes(app: Express): Promise<Server> {
   // Team routes
   app.get("/api/tournaments/:tournamentId/teams", async (req, res) => {
     try {
+      const tournament = await storage.getTournament(req.params.tournamentId);
+      if (tournament && !canViewTournament(tournament, req.session.userId)) {
+        return res.status(404).json({ error: "Tournament not found" });
+      }
       const teams = await storage.getTeamsByTournament(req.params.tournamentId);
 
       // Load all registrations once for team profile lookup
@@ -1801,6 +1880,9 @@ export async function registerRoutes(app: Express): Promise<Server> {
 
   app.post("/api/teams", async (req, res) => {
     try {
+      if (!(await canManageTournament(req.body?.tournamentId, req.session.userId))) {
+        return res.status(403).json({ error: "Only the organizer can add teams to this tournament" });
+      }
       const validatedData = insertTeamSchema.parse(req.body);
       const team = await storage.createTeam(validatedData);
       res.status(201).json(team);
@@ -1812,6 +1894,10 @@ export async function registerRoutes(app: Express): Promise<Server> {
 
   app.patch("/api/teams/:id", async (req, res) => {
     try {
+      const owned = await storage.getTeam(req.params.id);
+      if (owned && !(await canManageTournament(owned.tournamentId, req.session.userId))) {
+        return res.status(403).json({ error: "Only the organizer can edit this team" });
+      }
       const team = await storage.getTeam(req.params.id);
       if (!team) {
         return res.status(404).json({ error: "Team not found" });
@@ -1841,19 +1927,9 @@ export async function registerRoutes(app: Express): Promise<Server> {
         return res.status(404).json({ error: "Tournament not found" });
       }
 
-      // Check permissions: Tournament Organizer OR Server Owner OR Admin
-      if (tournament.organizerId !== req.session.userId) {
-        const user = await storage.getUser(req.session.userId);
-        if (!user?.isAdmin) {
-          // Check if user is the owner of the server hosting the tournament
-          if (!tournament.serverId) {
-            return res.status(403).json({ error: "Not authorized to update stats" });
-          }
-          const server = await storage.getServer(tournament.serverId);
-          if (!server || server.ownerId !== req.session.userId) {
-            return res.status(403).json({ error: "Not authorized to update stats" });
-          }
-        }
+      // Check permissions: Tournament Organizer OR Server Owner/staff OR Admin
+      if (!(await canManageTournament(tournament, req.session.userId))) {
+        return res.status(403).json({ error: "Not authorized to update stats" });
       }
 
       const { wins, losses, points } = req.body;
@@ -1879,6 +1955,13 @@ export async function registerRoutes(app: Express): Promise<Server> {
   // Team Member routes
   app.patch("/api/teams/:id/members/:memberId", async (req, res) => {
     try {
+      const target = await storage.getTeamMember(req.params.memberId);
+      if (!target || target.teamId !== req.params.id) {
+        return res.status(404).json({ error: "Member not found" });
+      }
+      if (!(await canManageTeam(req.params.id, req.session.userId))) {
+        return res.status(403).json({ error: "Not authorized to edit this team" });
+      }
       const team = await storage.getTeam(req.params.id);
       if (!team) {
         return res.status(404).json({ error: "Team not found" });
@@ -1893,6 +1976,11 @@ export async function registerRoutes(app: Express): Promise<Server> {
 
   app.post("/api/team-members", async (req, res) => {
     try {
+      // Team profile owner, the tournament's organizer/staff, or an admin.
+      const teamId = req.body?.teamId || req.body?.teamProfileId;
+      if (!teamId || !(await canManageTeam(teamId, req.session.userId))) {
+        return res.status(403).json({ error: "Only the team owner can add members" });
+      }
       if (!req.session.userId) {
         return res.status(401).json({ error: "Not authenticated" });
       }
@@ -1907,6 +1995,14 @@ export async function registerRoutes(app: Express): Promise<Server> {
 
   app.delete("/api/team-members/:id", async (req, res) => {
     try {
+      // The member themself (leaving), the team owner/organizer, or an admin.
+      const target = await storage.getTeamMember(req.params.id);
+      if (!target) {
+        return res.status(404).json({ error: "Member not found" });
+      }
+      if (target.userId !== req.session.userId && !(await canManageTeam(target.teamId, req.session.userId))) {
+        return res.status(403).json({ error: "Not authorized to remove this member" });
+      }
       if (!req.session.userId) {
         return res.status(401).json({ error: "Not authenticated" });
       }
@@ -1926,6 +2022,10 @@ export async function registerRoutes(app: Express): Promise<Server> {
   // Match routes
   app.get("/api/tournaments/:tournamentId/matches", async (req, res) => {
     try {
+      const tournament = await storage.getTournament(req.params.tournamentId);
+      if (tournament && !canViewTournament(tournament, req.session.userId)) {
+        return res.status(404).json({ error: "Tournament not found" });
+      }
       const matches = await storage.getMatchesByTournament(req.params.tournamentId);
       res.json(matches);
     } catch (error: any) {
@@ -1936,13 +2036,8 @@ export async function registerRoutes(app: Express): Promise<Server> {
 
   app.get("/api/matches/:id", async (req, res) => {
     try {
-      if (!req.session.userId) {
-        return res.status(401).json({ error: "Unauthorized" });
-      }
-
-      const hasMatchAccess = await canAccessMatch(req.session.userId, req.params.id);
-      if (!hasMatchAccess) {
-        return res.status(403).json({ error: "Forbidden" });
+      if (!(await canViewMatch(req.params.id, req.session.userId))) {
+        return res.status(req.session.userId ? 403 : 401).json({ error: "Forbidden" });
       }
 
       const match = await storage.getMatch(req.params.id);
@@ -1980,23 +2075,9 @@ export async function registerRoutes(app: Express): Promise<Server> {
         return res.status(404).json({ error: "Match not found" });
       }
 
-      // Permission check: organizer, server owner, or Tournament Manager
-      if (currentMatch.tournamentId) {
-        const tournament = await storage.getTournament(currentMatch.tournamentId);
-        if (tournament) {
-          let canManage = tournament.organizerId === req.session.userId;
-          if (!canManage && tournament.serverId) {
-            const server = await storage.getServer(tournament.serverId);
-            if (server?.ownerId === req.session.userId) canManage = true;
-            if (!canManage) {
-              const perms = await storage.getEffectivePermissions(tournament.serverId, req.session.userId);
-              if (perms.includes("manage_tournaments")) canManage = true;
-            }
-          }
-          if (!canManage) {
-            return res.status(403).json({ error: "You do not have permission to update this match" });
-          }
-        }
+      // Permission check: organizer, server owner, Tournament Manager, or site admin
+      if (!(await managesMatch(req.params.id, req.session.userId))) {
+        return res.status(403).json({ error: "You do not have permission to update this match" });
       }
 
       if (req.body.winnerId) {
@@ -2085,6 +2166,9 @@ export async function registerRoutes(app: Express): Promise<Server> {
 
   app.delete("/api/matches/:id", async (req, res) => {
     try {
+      if (!(await managesMatch(req.params.id, req.session.userId))) {
+        return res.status(403).json({ error: "Only the organizer can delete matches" });
+      }
       const match = await storage.getMatch(req.params.id);
       if (!match) {
         return res.status(404).json({ error: "Match not found" });
@@ -2146,9 +2230,8 @@ export async function registerRoutes(app: Express): Promise<Server> {
         return res.status(404).json({ error: "Tournament not found" });
       }
 
-      // Check if user is organizer or admin
-      const user = await storage.getUser(req.session.userId);
-      if (tournament.organizerId !== req.session.userId && !user?.isAdmin) {
+      // Organizer, server owner/staff with manage_tournaments, or admin
+      if (!(await canManageTournament(tournament, req.session.userId))) {
         log('WARN', 'Remove participant - not authorized', {
           userId: req.session.userId,
           matchId
@@ -2340,6 +2423,9 @@ export async function registerRoutes(app: Express): Promise<Server> {
   // Select winner endpoint (marks match complete and removes loser)
   app.post("/api/matches/:matchId/winner", async (req, res) => {
     try {
+      if (!(await managesMatch(req.params.matchId, req.session.userId))) {
+        return res.status(403).json({ error: "Only the organizer can pick the winner" });
+      }
       const { winnerId } = req.body;
       log('INFO', 'Match winner selection', { matchId: req.params.matchId, winnerId });
       if (!req.session.userId) {
@@ -2474,23 +2560,9 @@ export async function registerRoutes(app: Express): Promise<Server> {
         return res.status(404).json({ error: "Match not found" });
       }
 
-      // Permission check: organizer, server owner, or Tournament Manager
-      if (match.tournamentId) {
-        const tournament = await storage.getTournament(match.tournamentId);
-        if (tournament) {
-          let canManage = tournament.organizerId === req.session.userId;
-          if (!canManage && tournament.serverId) {
-            const server = await storage.getServer(tournament.serverId);
-            if (server?.ownerId === req.session.userId) canManage = true;
-            if (!canManage) {
-              const perms = await storage.getEffectivePermissions(tournament.serverId, req.session.userId);
-              if (perms.includes("manage_tournaments")) canManage = true;
-            }
-          }
-          if (!canManage) {
-            return res.status(403).json({ error: "You do not have permission to reverse this match result" });
-          }
-        }
+      // Permission check: organizer, server owner, Tournament Manager, or site admin
+      if (!(await managesMatch(req.params.matchId, req.session.userId))) {
+        return res.status(403).json({ error: "You do not have permission to reverse this match result" });
       }
 
       if (!match.winnerId) {
@@ -2539,6 +2611,10 @@ export async function registerRoutes(app: Express): Promise<Server> {
   // Archive/close message thread endpoint
   app.delete("/api/message-threads/:threadId", async (req, res) => {
     try {
+      const own = await storage.getMessageThread(req.params.threadId);
+      if (own && !(await canAccessThread(own, req.session.userId))) {
+        return res.status(403).json({ error: "Not your conversation" });
+      }
       const thread = await storage.getMessageThread(req.params.threadId);
       if (!thread) {
         return res.status(404).json({ error: "Thread not found" });
@@ -2566,6 +2642,9 @@ export async function registerRoutes(app: Express): Promise<Server> {
     try {
       if (!req.session.userId) return res.status(401).json({ error: "Unauthorized" });
       const { tournamentId } = req.params;
+      if (!(await canManageTournament(tournamentId, req.session.userId))) {
+        return res.status(403).json({ error: "Only the organizer can repair this bracket" });
+      }
       const allMatches = await storage.getMatchesByTournament(tournamentId);
 
       // Build reverse map: matchId → matches that point to it via nextMatchId
@@ -2615,6 +2694,9 @@ export async function registerRoutes(app: Express): Promise<Server> {
   // Create custom match endpoint
   app.post("/api/tournaments/:tournamentId/matches/custom", async (req, res) => {
     try {
+      if (!(await canManageTournament(req.params.tournamentId, req.session.userId))) {
+        return res.status(403).json({ error: "Only the organizer can add matches" });
+      }
       const { team1Id, team2Id } = req.body;
       console.log("[MATCH-CREATION] Endpoint called with team1Id:", team1Id, "team2Id:", team2Id);
       const tournament = await storage.getTournament(req.params.tournamentId);
@@ -3173,13 +3255,17 @@ export async function registerRoutes(app: Express): Promise<Server> {
   // Match details endpoint (for 1v1 tournament match screen)
   app.get("/api/tournaments/:tournamentId/matches/:matchId/details", async (req, res) => {
     try {
-      if (!req.session.userId) {
-        return res.status(401).json({ error: "Unauthorized" });
-      }
-
-      const hasMatchAccess = await canAccessMatch(req.session.userId, req.params.matchId);
-      if (!hasMatchAccess) {
-        return res.status(403).json({ error: "Forbidden" });
+      // Public tournaments' match pages are readable by everyone (read-only);
+      // private ones only by the players and organizers.
+      const forTournament = await storage.getTournament(req.params.tournamentId);
+      const isPublic = !!forTournament && forTournament.visibility !== "private";
+      if (!isPublic) {
+        if (!req.session.userId) {
+          return res.status(401).json({ error: "Unauthorized" });
+        }
+        if (!(await canAccessMatch(req.session.userId, req.params.matchId))) {
+          return res.status(403).json({ error: "Forbidden" });
+        }
       }
 
       const match = await storage.getMatch(req.params.matchId);
@@ -3442,6 +3528,13 @@ export async function registerRoutes(app: Express): Promise<Server> {
   // Update match chat message
   app.patch("/api/match-messages/:id", async (req, res) => {
     try {
+      const existingMsg = await getChatMessage(req.params.id);
+      if (!existingMsg) {
+        return res.status(404).json({ error: "Message not found" });
+      }
+      if (existingMsg.userId !== req.session.userId && !(await isAdminId(req.session.userId))) {
+        return res.status(403).json({ error: "You can only change your own messages" });
+      }
       if (!req.session.userId) {
         return res.status(401).json({ error: "Unauthorized" });
       }
@@ -3457,6 +3550,13 @@ export async function registerRoutes(app: Express): Promise<Server> {
   // Delete match chat message
   app.delete("/api/match-messages/:id", async (req, res) => {
     try {
+      const existingMsg = await getChatMessage(req.params.id);
+      if (!existingMsg) {
+        return res.status(404).json({ error: "Message not found" });
+      }
+      if (existingMsg.userId !== req.session.userId && !(await isAdminId(req.session.userId))) {
+        return res.status(403).json({ error: "You can only change your own messages" });
+      }
       if (!req.session.userId) {
         return res.status(401).json({ error: "Unauthorized" });
       }
@@ -3472,6 +3572,11 @@ export async function registerRoutes(app: Express): Promise<Server> {
   // Registration Config routes
   app.post("/api/tournaments/:tournamentId/registration-config", async (req, res) => {
     try {
+      if (!(await canManageTournament(req.params.tournamentId, req.session.userId))) {
+        return res
+          .status(403)
+          .json({ error: "Only the organizer can change the registration form" });
+      }
       const { steps, ...configData } = req.body;
 
       const config = await storage.createRegistrationConfig({
@@ -3714,6 +3819,12 @@ export async function registerRoutes(app: Express): Promise<Server> {
 
   app.get("/api/tournaments/:tournamentId/registrations", async (req, res) => {
     try {
+      const tournament = await storage.getTournament(req.params.tournamentId);
+      if (tournament && !canViewTournament(tournament, req.session.userId)) {
+        return res.status(404).json({ error: "Tournament not found" });
+      }
+      const viewer = req.session.userId;
+      const manager = await canManageTournament(tournament, viewer);
       const registrations = await storage.getRegistrationsByTournament(req.params.tournamentId);
 
       // Join registrations with user data and responses
@@ -3738,7 +3849,12 @@ export async function registerRoutes(app: Express): Promise<Server> {
         })
       );
 
-      res.json(registrationsWithUsers);
+      // Organizers see everything; others see full detail only for their own registration.
+      res.json(
+        registrationsWithUsers.map((r) =>
+          manager || (viewer && r.userId === viewer) ? r : publicRegistration(r),
+        ),
+      );
     } catch (error: any) {
       logError(error, { endpoint: req?.method + " " + req?.path, userId: req?.session?.userId });
       res.status(500).json({ error: error.message });
@@ -3750,6 +3866,13 @@ export async function registerRoutes(app: Express): Promise<Server> {
       const registration = await storage.getRegistration(req.params.id);
       if (!registration) {
         return res.status(404).json({ error: "Registration not found" });
+      }
+      // Only the person who registered, the organizer/staff, or an admin.
+      if (
+        registration.userId !== req.session.userId &&
+        !(await canManageTournament(registration.tournamentId, req.session.userId))
+      ) {
+        return res.status(req.session.userId ? 403 : 401).json({ error: "Not authorized" });
       }
 
       const responses = await storage.getResponsesByRegistration(registration.id);
@@ -3770,6 +3893,14 @@ export async function registerRoutes(app: Express): Promise<Server> {
 
   app.patch("/api/registrations/:id", async (req, res) => {
     try {
+      const existing = await storage.getRegistration(req.params.id);
+      if (!existing) {
+        return res.status(404).json({ error: "Registration not found" });
+      }
+      // Approving, rejecting and verifying payment is for the organizer/staff or an admin.
+      if (!(await canManageTournament(existing.tournamentId, req.session.userId))) {
+        return res.status(403).json({ error: "Only the organizer can update registrations" });
+      }
       const registration = await storage.updateRegistration(req.params.id, req.body);
       if (!registration) {
         return res.status(404).json({ error: "Registration not found" });
@@ -3926,8 +4057,12 @@ export async function registerRoutes(app: Express): Promise<Server> {
       // If serverId is provided, get channels for that server
       const serverId = req.query.serverId as string;
       if (serverId) {
+        const server = await storage.getServer(serverId);
+        if (!(await canViewServer(server, req.session.userId))) {
+          return res.json([]);
+        }
         const channels = await storage.getChannelsByServer(serverId);
-        res.json(channels);
+        res.json(await visibleChannels(serverId, channels, req.session.userId));
       } else {
         // Return empty array - channels require a serverId context
         res.json([]);
@@ -3948,7 +4083,8 @@ export async function registerRoutes(app: Express): Promise<Server> {
         storage.getServerMemberCounts()
       ]);
 
-      const serversWithMemberCount = allServers.map((server) => {
+      const shown = await visibleServers(allServers, req.session.userId);
+      const serversWithMemberCount = shown.map((server) => {
         return {
           ...server,
           memberCount: memberCounts[server.id] || 0,
@@ -3976,6 +4112,14 @@ export async function registerRoutes(app: Express): Promise<Server> {
       if (!hasAccess) return res.status(403).json({ error: "Forbidden" });
 
       const { message, imageUrl, replyToId } = req.body;
+
+      const channel = await storage.getChannel(channelId);
+      if (!channel || !(await canViewChannel(channel, req.session.userId))) {
+        return res.status(404).json({ error: "Channel not found" });
+      }
+      if (await isBannedFromServer(channel.serverId, req.session.userId)) {
+        return res.status(403).json({ error: "You are banned from this server" });
+      }
 
       // Get user info for username
       const user = await storage.getUser(req.session.userId);
@@ -4062,9 +4206,13 @@ export async function registerRoutes(app: Express): Promise<Server> {
         return res.status(404).json({ error: "Message not found" });
       }
 
-      // Check if user is author or admin
+      // Author, admin, or server staff with manage_messages
       const user = await storage.getUser(req.session.userId);
-      if (existingMessage.userId !== req.session.userId && !user?.isAdmin) {
+      const channel = await storage.getChannel(existingMessage.channelId);
+      if (
+        existingMessage.userId !== req.session.userId &&
+        !(channel && (await canManageServer(channel.serverId, req.session.userId, "manage_messages")))
+      ) {
         log('WARN', 'Announcement delete - not authorized', {
           userId: req.session.userId,
           messageId: id
@@ -4095,7 +4243,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
     try {
       const cached = cache.get<any[]>(CACHE_KEYS.SERVERS_LIST);
       if (cached) {
-        return res.json(cached);
+        return res.json(await visibleServers(cached, req.session.userId));
       }
 
       // OPTIMIZED: Fetch servers and member counts in parallel batch queries
@@ -4123,7 +4271,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
 
       // Increase cache TTL to 5 minutes (was 60s)
       cache.set(CACHE_KEYS.SERVERS_LIST, serversWithMemberCount, 300 * 1000);
-      res.json(serversWithMemberCount);
+      res.json(await visibleServers(serversWithMemberCount, req.session.userId));
     } catch (error: any) {
       logError(error, { endpoint: req?.method + " " + req?.path, userId: req?.session?.userId });
       res.status(500).json({ error: error.message });
@@ -4132,7 +4280,15 @@ export async function registerRoutes(app: Express): Promise<Server> {
 
   app.get("/api/mobile-preview/messages", async (req, res) => {
     try {
-      const messages = await storage.getAllMessageThreads();
+      // Only your own conversations, and only when logged in.
+      const me = req.session.userId;
+      if (!me) {
+        return res.status(401).json({ error: "Authentication required" });
+      }
+      const groupIds = new Set((await storage.getGroupThreadsForUser(me)).map((t) => t.id));
+      const messages = (await storage.getAllMessageThreads()).filter(
+        (t) => t.userId === me || t.participantId === me || groupIds.has(t.id),
+      );
       res.json(messages);
     } catch (error: any) {
       logError(error, { endpoint: req?.method + " " + req?.path, userId: req?.session?.userId });
@@ -4142,9 +4298,12 @@ export async function registerRoutes(app: Express): Promise<Server> {
 
   app.get("/api/mobile-preview/notifications", async (req, res) => {
     try {
+      // Only your own notifications, and only when logged in.
+      if (!req.session?.userId) {
+        return res.status(401).json({ error: "Authentication required" });
+      }
       const notifications = await storage.getAllNotifications();
-      // Filter notifications for current user if logged in
-      if (req.session?.userId) {
+      {
         const userNotifications = notifications.filter(n => n.userId === req.session.userId);
 
         // Enrich friend request notifications with sender info
@@ -4164,7 +4323,6 @@ export async function registerRoutes(app: Express): Promise<Server> {
 
         return res.json(enrichedNotifications);
       }
-      res.json(notifications);
     } catch (error: any) {
       logError(error, { endpoint: req?.method + " " + req?.path, userId: req?.session?.userId });
       res.status(500).json({ error: error.message });
@@ -4237,7 +4395,8 @@ export async function registerRoutes(app: Express): Promise<Server> {
   app.get("/api/servers/:id", async (req, res) => {
     try {
       const server = await storage.getServer(req.params.id);
-      if (!server) {
+      // Private servers are never shown to guests.
+      if (!server || (server.isPublic === 0 && !req.session.userId)) {
         return res.status(404).json({ error: "Server not found" });
       }
       // Get actual member count
@@ -4264,12 +4423,9 @@ export async function registerRoutes(app: Express): Promise<Server> {
         return res.status(404).json({ error: "Server not found" });
       }
 
-      // Owner or member with manage_server permission can update server settings
-      if (server.ownerId !== req.session.userId) {
-        const perms = await storage.getEffectivePermissions(req.params.id, req.session.userId);
-        if (!perms.includes("manage_server")) {
-          return res.status(403).json({ error: "Only the server owner or an Admin can update server settings" });
-        }
+      // Owner, site admin, or a member with manage_server permission can update server settings
+      if (!(await canManageServer(server, req.session.userId))) {
+        return res.status(403).json({ error: "Only the server owner or an Admin can update server settings" });
       }
 
       const allowedUpdates = {
@@ -4306,8 +4462,8 @@ export async function registerRoutes(app: Express): Promise<Server> {
         return res.status(404).json({ error: "Server not found" });
       }
 
-      // Only owner can delete server
-      if (server.ownerId !== req.session.userId) {
+      // Only the owner (or an admin) can delete a server
+      if (server.ownerId !== req.session.userId && !(await isAdminId(req.session.userId))) {
         return res.status(403).json({ error: "Only the server owner can delete the server" });
       }
 
@@ -4345,9 +4501,9 @@ export async function registerRoutes(app: Express): Promise<Server> {
         return res.status(204).send();
       }
 
-      // User is trying to kick someone else - only owner can do this
-      if (server.ownerId !== req.session.userId) {
-        return res.status(403).json({ error: "Only the server owner can kick members" });
+      // Kicking someone else: owner, admin, or staff with kick_members
+      if (!(await canManageServer(server, req.session.userId, "kick_members"))) {
+        return res.status(403).json({ error: "Not authorized to kick members" });
       }
 
       // Cannot kick the owner
@@ -4365,12 +4521,14 @@ export async function registerRoutes(app: Express): Promise<Server> {
 
   app.post("/api/servers/:serverId/join", async (req, res) => {
     try {
-      const { userId } = req.body;
-      if (!userId) {
-        log('WARN', 'Server join - userId missing', { serverId: req.params.serverId });
-        endTrace('ERROR');
-        await flush();
-        return res.status(400).json({ error: "userId is required" });
+      // You can only join as yourself.
+      const userId = req.session.userId!;
+      const target = await storage.getServer(req.params.serverId);
+      if (!target) {
+        return res.status(404).json({ error: "Server not found" });
+      }
+      if (await isBannedFromServer(target.id, userId)) {
+        return res.status(403).json({ error: "You are banned from this server" });
       }
 
       // Check if user is already in server
@@ -4394,6 +4552,11 @@ export async function registerRoutes(app: Express): Promise<Server> {
           alreadyMember: true,
           serverId: req.params.serverId
         });
+      }
+
+      // Private servers are joined through an invite.
+      if (target.isPublic === 0 && !(await isAdminId(userId))) {
+        return res.status(403).json({ error: "This server is private. Ask for an invite." });
       }
 
       const member = await storage.joinServer(req.params.serverId, userId);
@@ -4426,7 +4589,12 @@ export async function registerRoutes(app: Express): Promise<Server> {
 
   app.get("/api/users/:userId/servers", async (req, res) => {
     try {
-      const allServers = await storage.getServersByUser(req.params.userId);
+      const ownList = await storage.getServersByUser(req.params.userId);
+      // Your own list is complete; anyone else's shows only what you may see.
+      const allServers =
+        req.session.userId === req.params.userId
+          ? ownList
+          : await visibleServers(ownList, req.session.userId);
       // Deduplicate by server ID (guard against duplicate member records)
       const seen = new Set<string>();
       const servers = allServers.filter(s => !seen.has(s.id) && !!seen.add(s.id));
@@ -4450,8 +4618,12 @@ export async function registerRoutes(app: Express): Promise<Server> {
   // Channel routes
   app.get("/api/servers/:serverId/channels", async (req, res) => {
     try {
+      const server = await storage.getServer(req.params.serverId);
+      if (!(await canViewServer(server, req.session.userId))) {
+        return res.status(404).json({ error: "Server not found" });
+      }
       const channels = await storage.getChannelsByServer(req.params.serverId);
-      res.json(channels);
+      res.json(await visibleChannels(req.params.serverId, channels, req.session.userId));
     } catch (error: any) {
       logError(error, { endpoint: req?.method + " " + req?.path, userId: req?.session?.userId });
       res.status(500).json({ error: error.message });
@@ -4469,8 +4641,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
         return res.status(404).json({ error: "Server not found" });
       }
 
-      const user = await storage.getUser(req.session.userId);
-      if (server.ownerId !== req.session.userId && !user?.isAdmin) {
+      if (!(await canManageServer(server, req.session.userId, "manage_channels"))) {
         return res.status(403).json({ error: "Not authorized to create channels" });
       }
 
@@ -4489,7 +4660,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
   app.get("/api/channels/:id", async (req, res) => {
     try {
       const channel = await storage.getChannel(req.params.id);
-      if (!channel) {
+      if (!channel || !(await canViewChannel(channel, req.session.userId))) {
         return res.status(404).json({ error: "Channel not found" });
       }
       res.json(channel);
@@ -4527,6 +4698,9 @@ export async function registerRoutes(app: Express): Promise<Server> {
 
   app.post("/api/poster-templates", async (req, res) => {
     try {
+      if (!(await isAdminId(req.session.userId))) {
+        return res.status(403).json({ error: "Admins only" });
+      }
       const validatedData = insertPosterTemplateSchema.parse(req.body);
       const template = await storage.createPosterTemplate(validatedData);
 
@@ -4548,6 +4722,9 @@ export async function registerRoutes(app: Express): Promise<Server> {
 
   app.patch("/api/poster-templates/:id", async (req, res) => {
     try {
+      if (!(await isAdminId(req.session.userId))) {
+        return res.status(403).json({ error: "Admins only" });
+      }
       const { tags, ...templateData } = req.body;
 
       const template = await storage.updatePosterTemplate(req.params.id, templateData);
@@ -4574,6 +4751,9 @@ export async function registerRoutes(app: Express): Promise<Server> {
 
   app.delete("/api/poster-templates/:id", async (req, res) => {
     try {
+      if (!(await isAdminId(req.session.userId))) {
+        return res.status(403).json({ error: "Admins only" });
+      }
       await storage.deletePosterTemplate(req.params.id);
       res.status(204).send();
     } catch (error: any) {
@@ -4593,8 +4773,12 @@ export async function registerRoutes(app: Express): Promise<Server> {
   });
 
   // User routes
+  // Accounts are made through /api/auth/register; this direct route is admin-only.
   app.post("/api/users", async (req, res) => {
     try {
+      if (!(await isAdminId(req.session.userId))) {
+        return res.status(403).json({ error: "Admins only" });
+      }
       const validatedData = insertUserSchema.parse(req.body);
       const user = await storage.createUser(validatedData);
       res.status(201).json(user);
@@ -4632,6 +4816,8 @@ export async function registerRoutes(app: Express): Promise<Server> {
 
   app.patch("/api/users/:id", async (req, res) => {
     try {
+      const allowed = await selfOrAdmin(req, res);
+      if (!allowed) return;
       const updateSchema = z.object({
         username: z.string().optional(),
         email: z.string().email().optional(),
@@ -4642,14 +4828,14 @@ export async function registerRoutes(app: Express): Promise<Server> {
         isDisabled: z.coerce.number().optional(),
       });
       const validatedData = updateSchema.parse(req.body);
-      console.log('[PATCH-USER] Updating user:', req.params.id, 'with data:', JSON.stringify(validatedData));
+      // Users may disable their own account but only an admin may re-enable one.
+      if (!allowed.admin && validatedData.isDisabled !== undefined && validatedData.isDisabled !== 1) {
+        return res.status(403).json({ error: "Only an admin can re-enable an account" });
+      }
       const user = await storage.updateUser(req.params.id, validatedData);
-      console.log('[PATCH-USER] Update result:', JSON.stringify(user));
       if (!user) {
-        console.log('[PATCH-USER] User not found:', req.params.id);
         return res.status(404).json({ error: "User not found" });
       }
-      console.log('[PATCH-USER] Returning user:', JSON.stringify(user));
       res.json(user);
     } catch (error: any) {
       logError(error, { endpoint: req?.method + " " + req?.path, userId: req?.session?.userId });
@@ -4660,6 +4846,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
 
   app.post("/api/users/:id/password", async (req, res) => {
     try {
+      if (!(await selfOrAdmin(req, res))) return;
       const passwordSchema = z.object({
         currentPassword: z.string(),
         newPassword: z.string().min(8),
@@ -4685,6 +4872,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
 
   app.post("/api/users/:id/disable", async (req, res) => {
     try {
+      if (!(await selfOrAdmin(req, res))) return;
       const user = await storage.updateUser(req.params.id, { isDisabled: 1 });
       if (!user) {
         return res.status(404).json({ error: "User not found" });
@@ -4698,6 +4886,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
 
   app.delete("/api/users/:id", async (req, res) => {
     try {
+      if (!(await selfOrAdmin(req, res))) return;
       await storage.deleteUser(req.params.id);
       res.json({ success: true });
     } catch (error: any) {
@@ -4709,6 +4898,11 @@ export async function registerRoutes(app: Express): Promise<Server> {
   // Achievement routes
   app.post("/api/achievements", async (req, res) => {
     try {
+      if (!(await canAward(req.session.userId!, req.body))) {
+        return res.status(403).json({ error: "You do not have permission to award achievements" });
+      }
+      // The award is always recorded as given by the logged-in user.
+      req.body.awardedBy = req.session.userId;
       let data = { ...req.body };
       console.log("[ACHIEVEMENT] Received request body:", data);
 
@@ -4756,6 +4950,10 @@ export async function registerRoutes(app: Express): Promise<Server> {
   // Bulk Team Achievement - creates achievement for team AND distributes to all members
   app.post("/api/achievements/team", async (req, res) => {
     try {
+      if (!(await canAward(req.session.userId!, req.body))) {
+        return res.status(403).json({ error: "You do not have permission to award achievements" });
+      }
+      req.body.awardedBy = req.session.userId;
       const { teamProfileId, title, description, iconUrl, reward, game, region, serverId, category, awardedBy, tournamentId } = req.body;
 
       if (!teamProfileId) {
@@ -4997,7 +5195,11 @@ export async function registerRoutes(app: Express): Promise<Server> {
   // Team profile routes
   app.post("/api/team-profiles", async (req, res) => {
     try {
-      const validatedData = insertTeamProfileSchema.parse(req.body);
+      // A new team always belongs to whoever creates it.
+      const validatedData = insertTeamProfileSchema.parse({
+        ...req.body,
+        ownerId: req.session.userId,
+      });
       const teamProfile = await storage.createTeamProfile(validatedData);
 
       // Automatically add owner as a team member with "Owner" role
@@ -5071,9 +5273,12 @@ export async function registerRoutes(app: Express): Promise<Server> {
       if (!existingTeam) {
         return res.status(404).json({ error: "Team profile not found" });
       }
-      if (existingTeam.ownerId !== req.session.userId) {
+      if (existingTeam.ownerId !== req.session.userId && !(await isAdminId(req.session.userId))) {
         return res.status(403).json({ error: "Only the team owner can edit this team" });
       }
+      // Ownership cannot be handed over by editing.
+      delete req.body.ownerId;
+      delete req.body.id;
 
       const teamProfile = await storage.updateTeamProfile(req.params.id, req.body);
       res.json(teamProfile);
@@ -5095,7 +5300,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
       if (!existingTeam) {
         return res.status(404).json({ error: "Team profile not found" });
       }
-      if (existingTeam.ownerId !== req.session.userId) {
+      if (existingTeam.ownerId !== req.session.userId && !(await isAdminId(req.session.userId))) {
         return res.status(403).json({ error: "Only the team owner can delete this team" });
       }
 
@@ -5110,6 +5315,13 @@ export async function registerRoutes(app: Express): Promise<Server> {
   // Team member routes
   app.post("/api/team-profiles/:teamId/members", async (req, res) => {
     try {
+      const team = await storage.getTeamProfile(req.params.teamId);
+      if (!team) {
+        return res.status(404).json({ error: "Team profile not found" });
+      }
+      if (team.ownerId !== req.session.userId && !(await isAdminId(req.session.userId))) {
+        return res.status(403).json({ error: "Only the team owner can add members" });
+      }
       const validatedData = insertTeamMemberSchema.parse({
         ...req.body,
         teamId: req.params.teamId,
@@ -5150,7 +5362,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
       if (!team) {
         return res.status(404).json({ error: "Team not found" });
       }
-      if (team.ownerId !== req.session.userId) {
+      if (team.ownerId !== req.session.userId && !(await isAdminId(req.session.userId))) {
         return res.status(403).json({ error: "Only the team owner can edit team members" });
       }
 
@@ -5165,6 +5377,18 @@ export async function registerRoutes(app: Express): Promise<Server> {
 
   app.delete("/api/team-profiles/:teamId/members/:userId", async (req, res) => {
     try {
+      // The owner (or an admin) removes anyone but the owner; members may leave.
+      const team = await storage.getTeamProfile(req.params.teamId);
+      if (!team) {
+        return res.status(404).json({ error: "Team profile not found" });
+      }
+      const me = req.session.userId;
+      if (req.params.userId !== me && team.ownerId !== me && !(await isAdminId(me))) {
+        return res.status(403).json({ error: "Only the team owner can remove members" });
+      }
+      if (req.params.userId === team.ownerId) {
+        return res.status(400).json({ error: "The team owner cannot be removed" });
+      }
       await storage.deleteMemberFromTeam(req.params.teamId, req.params.userId);
       res.status(204).send();
     } catch (error: any) {
@@ -5176,6 +5400,9 @@ export async function registerRoutes(app: Express): Promise<Server> {
   // Server member routes
   app.post("/api/servers/:serverId/members", async (req, res) => {
     try {
+      if (!(await canManageServer(req.params.serverId, req.session.userId, "manage_roles"))) {
+        return res.status(403).json({ error: "Not authorized to add members" });
+      }
       const validatedData = insertServerMemberSchema.parse({
         ...req.body,
         serverId: req.params.serverId,
@@ -5201,8 +5428,11 @@ export async function registerRoutes(app: Express): Promise<Server> {
 
   app.get("/api/servers/:serverId/members", async (req, res) => {
     try {
-      const membersWithUsers = await storage.getMembersWithUsers(req.params.serverId);
       const server = await storage.getServer(req.params.serverId);
+      if (!(await canViewServer(server, req.session.userId))) {
+        return res.status(404).json({ error: "Server not found" });
+      }
+      const membersWithUsers = await storage.getMembersWithUsers(req.params.serverId);
       const roles = await storage.getRolesByServer(req.params.serverId);
 
       // Built-in role colors for the simplified 3-role system
@@ -5240,6 +5470,9 @@ export async function registerRoutes(app: Express): Promise<Server> {
 
   app.get("/api/servers/:serverId/members/:userId", async (req, res) => {
     try {
+      if (!(await canViewServer(await storage.getServer(req.params.serverId), req.session.userId))) {
+        return res.status(404).json({ error: "Member not found" });
+      }
       const member = await storage.getServerMemberByUserId(req.params.serverId, req.params.userId);
       if (!member) {
         return res.status(404).json({ error: "Member not found" });
@@ -5264,8 +5497,8 @@ export async function registerRoutes(app: Express): Promise<Server> {
 
       const isOwner = server.ownerId === req.session.userId;
 
-      // Only the server Owner can assign or change roles
-      if (!isOwner) {
+      // Only the server Owner (or a site admin) can assign or change roles
+      if (!isOwner && !(await isAdminId(req.session.userId))) {
         return res.status(403).json({ error: "Only the server owner can assign roles to members" });
       }
 
@@ -5294,6 +5527,13 @@ export async function registerRoutes(app: Express): Promise<Server> {
 
   app.get("/api/servers/:serverId/members/:userId/permissions", async (req, res) => {
     try {
+      // Your own permissions, or anyone's if you manage roles.
+      if (
+        req.session.userId !== req.params.userId &&
+        !(await canManageServer(req.params.serverId, req.session.userId, "manage_roles"))
+      ) {
+        return res.status(req.session.userId ? 403 : 401).json({ error: "Not authorized" });
+      }
       const effectivePermissions = await storage.getEffectivePermissions(
         req.params.serverId,
         req.params.userId
@@ -5516,7 +5756,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
       const normalizedPath = await objectStorageService.trySetObjectEntityAclPolicy(
         req.body.objectPath,
         {
-          owner: req.session.userId,
+          owner: req.session.userId!,
           visibility: "public",
         },
       );
@@ -5569,7 +5809,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
       const objectPath = await objectStorageService.trySetObjectEntityAclPolicy(
         req.body.avatarURL,
         {
-          owner: req.body.userId || "system",
+          owner: req.session.userId!,
           visibility: "public",
         },
       );
@@ -5587,6 +5827,9 @@ export async function registerRoutes(app: Express): Promise<Server> {
   // Channel category routes
   app.post("/api/servers/:serverId/categories", async (req, res) => {
     try {
+      if (!(await canManageServer(req.params.serverId, req.session.userId, "manage_channels"))) {
+        return res.status(403).json({ error: "Not authorized to manage channels" });
+      }
       const validatedData = insertChannelCategorySchema.parse({
         serverId: req.params.serverId,
         name: req.body.name,
@@ -5603,6 +5846,9 @@ export async function registerRoutes(app: Express): Promise<Server> {
 
   app.get("/api/servers/:serverId/categories", async (req, res) => {
     try {
+      if (!(await canViewServer(await storage.getServer(req.params.serverId), req.session.userId))) {
+        return res.status(404).json({ error: "Server not found" });
+      }
       const categories = await storage.getCategoriesByServer(req.params.serverId);
       res.status(200).json(categories);
     } catch (error: any) {
@@ -5614,6 +5860,13 @@ export async function registerRoutes(app: Express): Promise<Server> {
 
   app.patch("/api/categories/:id", async (req, res) => {
     try {
+      const existing = await getCategory(req.params.id);
+      if (!existing) {
+        return res.status(404).json({ error: "Category not found" });
+      }
+      if (!(await canManageServer(existing.serverId, req.session.userId, "manage_channels"))) {
+        return res.status(403).json({ error: "Not authorized to manage channels" });
+      }
       const updateSchema = z.object({
         name: z.string().optional(),
         position: z.number().optional(),
@@ -5633,6 +5886,13 @@ export async function registerRoutes(app: Express): Promise<Server> {
 
   app.delete("/api/categories/:id", async (req, res) => {
     try {
+      const existing = await getCategory(req.params.id);
+      if (!existing) {
+        return res.status(404).json({ error: "Category not found" });
+      }
+      if (!(await canManageServer(existing.serverId, req.session.userId, "manage_channels"))) {
+        return res.status(403).json({ error: "Not authorized to manage channels" });
+      }
       await storage.deleteChannelCategory(req.params.id);
       res.status(204).send();
     } catch (error: any) {
@@ -5659,8 +5919,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
         return res.status(404).json({ error: "Server not found" });
       }
 
-      const user = await storage.getUser(req.session.userId);
-      if (server.ownerId !== req.session.userId && !user?.isAdmin) {
+      if (!(await canManageServer(server, req.session.userId, "manage_channels"))) {
         return res.status(403).json({ error: "Not authorized to update channels" });
       }
 
@@ -5698,8 +5957,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
       if (!server) {
         return res.status(404).json({ error: "Server not found" });
       }
-      const user = await storage.getUser(req.session.userId);
-      if (server.ownerId !== req.session.userId && !user?.isAdmin) {
+      if (!(await canManageServer(server, req.session.userId, "manage_channels"))) {
         return res.status(403).json({ error: "Not authorized to delete channels" });
       }
       await storage.deleteChannel(req.params.id);
@@ -5712,24 +5970,11 @@ export async function registerRoutes(app: Express): Promise<Server> {
   });
 
   // Helper: check if a user can access a private channel
-  async function canAccessChannel(channelId: string, userId: string): Promise<boolean> {
-    const channel = await storage.getChannel(channelId);
-    if (!channel) return false;
-    // Tournament dashboard is ALWAYS accessible to everyone — never restrict it
-    if (channel.type === 'tournament_dashboard') return true;
-    if (!channel.isPrivate) return true; // public channels: always accessible
-
-    // Get server to check ownership
-    const server = await storage.getServer(channel.serverId);
-    if (!server) return false;
-    if (server.ownerId === userId) return true; // server owner always has access
-
-    // Check admin permission
-    const perms = await storage.getEffectivePermissions(channel.serverId, userId);
-    if (perms.includes("manage_channels")) return true;
-
-    // Check channel member list
-    return storage.isChannelMember(channelId, userId);
+  // One rule for channels (server/authz.ts canViewChannel): the tournament dashboard and
+  // public channels of a visible server are open; private channels need the owner,
+  // manage_channels, channel membership or a site admin.
+  async function canAccessChannel(channelId: string, userId: string | undefined): Promise<boolean> {
+    return canViewChannel(await storage.getChannel(channelId), userId);
   }
 
   // GET /api/channels/:channelId/access — check if current user can access this channel
@@ -5816,10 +6061,9 @@ export async function registerRoutes(app: Express): Promise<Server> {
   // Channel message routes
   app.get("/api/channels/:channelId/messages", async (req, res) => {
     try {
-      if (!req.session.userId) return res.status(401).json({ error: "Unauthorized" });
-
+      // Guests may read the channels they can see (public channels of public servers).
       const hasAccess = await canAccessChannel(req.params.channelId, req.session.userId);
-      if (!hasAccess) return res.status(403).json({ error: "Forbidden" });
+      if (!hasAccess) return res.status(req.session.userId ? 403 : 404).json({ error: req.session.userId ? "Forbidden" : "Channel not found" });
 
       const limit = req.query.limit ? parseInt(req.query.limit as string) : 100;
       const messages = await storage.getChannelMessages(req.params.channelId, limit);
@@ -5847,6 +6091,10 @@ export async function registerRoutes(app: Express): Promise<Server> {
 
   app.get("/api/channels/:channelId/messages/search", async (req, res) => {
     try {
+      const channel = await storage.getChannel(req.params.channelId);
+      if (!channel || !(await canViewChannel(channel, req.session.userId))) {
+        return res.status(404).json({ error: "Channel not found" });
+      }
       const query = req.query.q as string;
       if (!query) {
         return res.status(400).json({ error: "Search query required" });
@@ -5862,6 +6110,13 @@ export async function registerRoutes(app: Express): Promise<Server> {
 
   app.patch("/api/messages/:id", async (req, res) => {
     try {
+      const existing = await storage.getChannelMessage(req.params.id);
+      if (!existing) {
+        return res.status(404).json({ error: "Message not found" });
+      }
+      if (existing.userId !== req.session.userId && !(await isAdminId(req.session.userId))) {
+        return res.status(403).json({ error: "You can only edit your own messages" });
+      }
       const updatedMessage = await storage.updateChannelMessage(req.params.id, { message: req.body.message });
       res.json(updatedMessage);
     } catch (error: any) {
@@ -5873,6 +6128,16 @@ export async function registerRoutes(app: Express): Promise<Server> {
 
   app.delete("/api/messages/:id", async (req, res) => {
     try {
+      const existing = await storage.getChannelMessage(req.params.id);
+      if (!existing) {
+        return res.status(404).json({ error: "Message not found" });
+      }
+      if (existing.userId !== req.session.userId) {
+        const channel = await storage.getChannel(existing.channelId);
+        if (!channel || !(await canManageServer(channel.serverId, req.session.userId, "manage_messages"))) {
+          return res.status(403).json({ error: "Not authorized to delete this message" });
+        }
+      }
       await storage.deleteChannelMessage(req.params.id);
       res.status(204).send();
     } catch (error: any) {
@@ -6015,6 +6280,9 @@ export async function registerRoutes(app: Express): Promise<Server> {
 
   app.post("/api/message-threads/:id/mark-read", async (req, res) => {
     try {
+      if (!(await canAccessThread(await storage.getMessageThread(req.params.id), req.session.userId))) {
+        return res.status(req.session.userId ? 403 : 401).json({ error: "Not your conversation" });
+      }
       if (!req.session.userId) {
         return res.status(401).json({ error: "Unauthorized" });
       }
@@ -6052,6 +6320,9 @@ export async function registerRoutes(app: Express): Promise<Server> {
 
   app.get("/api/message-threads/:id", async (req, res) => {
     try {
+      if (!(await canAccessThread(await storage.getMessageThread(req.params.id), req.session.userId))) {
+        return res.status(req.session.userId ? 403 : 401).json({ error: "Not your conversation" });
+      }
       const thread = await storage.getMessageThread(req.params.id);
       if (!thread) {
         return res.status(404).json({ error: "Thread not found" });
@@ -6066,6 +6337,9 @@ export async function registerRoutes(app: Express): Promise<Server> {
 
   app.post("/api/message-threads/:id/messages", async (req, res) => {
     try {
+      if (!(await canAccessThread(await storage.getMessageThread(req.params.id), req.session.userId))) {
+        return res.status(req.session.userId ? 403 : 401).json({ error: "Not your conversation" });
+      }
       if (!req.session.userId) {
         return res.status(401).json({ error: "Unauthorized" });
       }
@@ -6110,6 +6384,9 @@ export async function registerRoutes(app: Express): Promise<Server> {
 
   app.get("/api/message-threads/:id/messages", async (req, res) => {
     try {
+      if (!(await canAccessThread(await storage.getMessageThread(req.params.id), req.session.userId))) {
+        return res.status(req.session.userId ? 403 : 401).json({ error: "Not your conversation" });
+      }
       const limit = req.query.limit ? parseInt(req.query.limit as string) : 50;
       const before = req.query.before ? new Date(req.query.before as string) : undefined;
 
@@ -6142,6 +6419,13 @@ export async function registerRoutes(app: Express): Promise<Server> {
   // Update thread message
   app.patch("/api/thread-messages/:id", async (req, res) => {
     try {
+      const existingMsg = await getThreadMessage(req.params.id);
+      if (!existingMsg) {
+        return res.status(404).json({ error: "Message not found" });
+      }
+      if (existingMsg.userId !== req.session.userId && !(await isAdminId(req.session.userId))) {
+        return res.status(403).json({ error: "You can only change your own messages" });
+      }
       if (!req.session.userId) {
         return res.status(401).json({ error: "Unauthorized" });
       }
@@ -6157,6 +6441,13 @@ export async function registerRoutes(app: Express): Promise<Server> {
   // Delete thread message (legacy route)
   app.delete("/api/thread-messages/:id", async (req, res) => {
     try {
+      const existingMsg = await getThreadMessage(req.params.id);
+      if (!existingMsg) {
+        return res.status(404).json({ error: "Message not found" });
+      }
+      if (existingMsg.userId !== req.session.userId && !(await isAdminId(req.session.userId))) {
+        return res.status(403).json({ error: "You can only change your own messages" });
+      }
       if (!req.session.userId) {
         return res.status(401).json({ error: "Unauthorized" });
       }
@@ -6172,6 +6463,16 @@ export async function registerRoutes(app: Express): Promise<Server> {
   // Delete thread message (new route pattern matching frontend)
   app.delete("/api/message-threads/:threadId/messages/:messageId", async (req, res) => {
     try {
+      const existingMsg = await getThreadMessage(req.params.messageId);
+      if (!existingMsg) {
+        return res.status(404).json({ error: "Message not found" });
+      }
+      if (existingMsg.userId !== req.session.userId && !(await isAdminId(req.session.userId))) {
+        return res.status(403).json({ error: "You can only change your own messages" });
+      }
+      if (existingMsg.threadId !== req.params.threadId) {
+        return res.status(404).json({ error: "Message not found" });
+      }
       if (!req.session.userId) {
         return res.status(401).json({ error: "Unauthorized" });
       }
@@ -6242,6 +6543,9 @@ export async function registerRoutes(app: Express): Promise<Server> {
 
   app.patch("/api/message-threads/:id", async (req, res) => {
     try {
+      if (!(await canAccessThread(await storage.getMessageThread(req.params.id), req.session.userId))) {
+        return res.status(req.session.userId ? 403 : 401).json({ error: "Not your conversation" });
+      }
       if (!req.session.userId) {
         return res.status(401).json({ error: "Unauthorized" });
       }
@@ -6271,6 +6575,9 @@ export async function registerRoutes(app: Express): Promise<Server> {
   // Server role routes
   app.post("/api/servers/:serverId/roles", async (req, res) => {
     try {
+      if (!(await canManageServer(req.params.serverId, req.session.userId, "manage_roles"))) {
+        return deny(res, "manage roles");
+      }
       const validatedData = insertServerRoleSchema.parse({
         serverId: req.params.serverId,
         name: req.body.name,
@@ -6289,6 +6596,9 @@ export async function registerRoutes(app: Express): Promise<Server> {
 
   app.get("/api/servers/:serverId/roles", async (req, res) => {
     try {
+      if (!(await canViewServer(await storage.getServer(req.params.serverId), req.session.userId))) {
+        return res.status(404).json({ error: "Server not found" });
+      }
       const roles = await storage.getRolesByServer(req.params.serverId);
       res.status(200).json(roles);
     } catch (error: any) {
@@ -6300,6 +6610,13 @@ export async function registerRoutes(app: Express): Promise<Server> {
 
   app.patch("/api/roles/:id", async (req, res) => {
     try {
+      const existing = await getRole(req.params.id);
+      if (!existing) {
+        return res.status(404).json({ error: "Role not found" });
+      }
+      if (!(await canManageServer(existing.serverId, req.session.userId, "manage_roles"))) {
+        return deny(res, "manage roles");
+      }
       const updateSchema = z.object({
         name: z.string().optional(),
         color: z.string().optional(),
@@ -6321,6 +6638,13 @@ export async function registerRoutes(app: Express): Promise<Server> {
 
   app.delete("/api/roles/:id", async (req, res) => {
     try {
+      const existing = await getRole(req.params.id);
+      if (!existing) {
+        return res.status(404).json({ error: "Role not found" });
+      }
+      if (!(await canManageServer(existing.serverId, req.session.userId, "manage_roles"))) {
+        return deny(res, "manage roles");
+      }
       await storage.deleteServerRole(req.params.id);
       res.status(204).send();
     } catch (error: any) {
@@ -6335,7 +6659,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
     if (!userId) { res.status(401).json({ error: "Unauthorized" }); return false; }
     const server = await storage.getServer(serverId);
     if (!server) { res.status(404).json({ error: "Server not found" }); return false; }
-    if (server.ownerId === userId) return true;
+    if (server.ownerId === userId || (await isAdminId(userId))) return true;
     const perms = await storage.getEffectivePermissions(serverId, userId);
     if (perms.includes(permission)) return true;
     res.status(403).json({ error: "You do not have permission to perform this action" });
@@ -6347,6 +6671,10 @@ export async function registerRoutes(app: Express): Promise<Server> {
     try {
       const allowed = await requireServerPermission(req.params.serverId, req.session.userId, "ban_members", res);
       if (!allowed) return;
+      const banServer = await storage.getServer(req.params.serverId);
+      if (req.body.userId === banServer?.ownerId) {
+        return res.status(400).json({ error: "Cannot ban the server owner" });
+      }
       const validatedData = insertServerBanSchema.parse({
         serverId: req.params.serverId,
         userId: req.body.userId,
@@ -6354,6 +6682,8 @@ export async function registerRoutes(app: Express): Promise<Server> {
         bannedBy: req.session.userId,
       });
       const ban = await storage.createServerBan(validatedData);
+      // A ban also removes the member from the server.
+      await storage.deleteMemberFromServer(req.params.serverId, validatedData.userId);
       res.status(201).json(ban);
     } catch (error: any) {
       logError(error, { endpoint: req?.method + " " + req?.path, userId: req?.session?.userId });
@@ -6391,11 +6721,19 @@ export async function registerRoutes(app: Express): Promise<Server> {
   // Server invite routes
   app.post("/api/servers/:serverId/invites", async (req, res) => {
     try {
+      // Any member (or staff/admin) may invite people.
+      const uid = req.session.userId!;
+      if (
+        !(await isServerMember(req.params.serverId, uid)) &&
+        !(await canManageServer(req.params.serverId, uid))
+      ) {
+        return deny(res, "invite people to this server");
+      }
       const code = Math.random().toString(36).substring(2, 10);
       const validatedData = insertServerInviteSchema.parse({
         serverId: req.params.serverId,
         code,
-        createdBy: req.body.createdBy,
+        createdBy: req.session.userId,
         expiresAt: req.body.expiresAt,
         maxUses: req.body.maxUses,
       });
@@ -6410,6 +6748,9 @@ export async function registerRoutes(app: Express): Promise<Server> {
 
   app.get("/api/servers/:serverId/invites", async (req, res) => {
     try {
+      if (!(await canManageServer(req.params.serverId, req.session.userId))) {
+        return deny(res, "see invites");
+      }
       const invites = await storage.getInvitesByServer(req.params.serverId);
       res.status(200).json(invites);
     } catch (error: any) {
@@ -6448,8 +6789,16 @@ export async function registerRoutes(app: Express): Promise<Server> {
         return res.status(400).json({ error: "Invite has expired" });
       }
 
+      // You can only use an invite for yourself.
+      const uid = req.session.userId!;
+      if (await isBannedFromServer(invite.serverId, uid)) {
+        return res.status(403).json({ error: "You are banned from this server" });
+      }
+      if (await isServerMember(invite.serverId, uid)) {
+        return res.status(200).json({ success: true, serverId: invite.serverId, alreadyMember: true });
+      }
       await storage.incrementInviteUse(req.params.code);
-      await storage.joinServer(invite.serverId, req.body.userId);
+      await storage.joinServer(invite.serverId, uid);
       res.status(200).json({ success: true, serverId: invite.serverId });
     } catch (error: any) {
       logError(error, { endpoint: req?.method + " " + req?.path, userId: req?.session?.userId });
@@ -6460,6 +6809,16 @@ export async function registerRoutes(app: Express): Promise<Server> {
 
   app.delete("/api/invites/:id", async (req, res) => {
     try {
+      const existing = await getInvite(req.params.id);
+      if (!existing) {
+        return res.status(404).json({ error: "Invite not found" });
+      }
+      if (
+        existing.createdBy !== req.session.userId &&
+        !(await canManageServer(existing.serverId, req.session.userId))
+      ) {
+        return deny(res, "delete this invite");
+      }
       await storage.deleteInvite(req.params.id);
       res.status(204).send();
     } catch (error: any) {
@@ -6469,9 +6828,12 @@ export async function registerRoutes(app: Express): Promise<Server> {
     }
   });
 
-  // Server update route
+  // Server update route (servers.ts registers the same path first; kept in step)
   app.patch("/api/servers/:id", async (req, res) => {
     try {
+      if (!(await canManageServer(req.params.id, req.session.userId))) {
+        return deny(res, "update this server");
+      }
       const updateSchema = z.object({
         name: z.string().optional(),
         description: z.string().optional(),
@@ -6627,6 +6989,14 @@ export async function registerRoutes(app: Express): Promise<Server> {
   // Accept friend request
   app.post("/api/friend-requests/:id/accept", async (req, res) => {
     try {
+      // Only the person the request was sent to may answer it.
+      const pending = await getFriendRequest(req.params.id);
+      if (!pending) {
+        return res.status(404).json({ error: "Friend request not found" });
+      }
+      if (pending.recipientId !== req.session.userId) {
+        return res.status(403).json({ error: "This request was not sent to you" });
+      }
       if (!req.session?.userId) {
         return res.status(401).json({ error: "Not authenticated" });
       }
@@ -6721,6 +7091,14 @@ export async function registerRoutes(app: Express): Promise<Server> {
   // Decline friend request
   app.post("/api/friend-requests/:id/decline", async (req, res) => {
     try {
+      // Only the person the request was sent to may answer it.
+      const pending = await getFriendRequest(req.params.id);
+      if (!pending) {
+        return res.status(404).json({ error: "Friend request not found" });
+      }
+      if (pending.recipientId !== req.session.userId) {
+        return res.status(403).json({ error: "This request was not sent to you" });
+      }
       if (!req.session?.userId) {
         return res.status(401).json({ error: "Not authenticated" });
       }
@@ -7337,6 +7715,9 @@ export async function registerRoutes(app: Express): Promise<Server> {
   // Get thread details
   app.get("/api/threads/:threadId", requireAuth, async (req, res) => {
     try {
+      if (!(await canAccessThread(await storage.getMessageThread(req.params.threadId), req.session.userId))) {
+        return res.status(req.session.userId ? 403 : 401).json({ error: "Not your conversation" });
+      }
       const threadId = req.params.threadId;
       const thread = await storage.getMessageThread(threadId);
 
@@ -7378,6 +7759,9 @@ export async function registerRoutes(app: Express): Promise<Server> {
   // Get messages for a thread
   app.get("/api/threads/:threadId/messages", requireAuth, async (req, res) => {
     try {
+      if (!(await canAccessThread(await storage.getMessageThread(req.params.threadId), req.session.userId))) {
+        return res.status(req.session.userId ? 403 : 401).json({ error: "Not your conversation" });
+      }
       const messages = await storage.getThreadMessages(req.params.threadId);
       res.json(messages);
     } catch (error: any) {
@@ -7389,6 +7773,9 @@ export async function registerRoutes(app: Express): Promise<Server> {
   // Send a message to a thread
   app.post("/api/threads/:threadId/messages", requireAuth, async (req, res) => {
     try {
+      if (!(await canAccessThread(await storage.getMessageThread(req.params.threadId), req.session.userId))) {
+        return res.status(req.session.userId ? 403 : 401).json({ error: "Not your conversation" });
+      }
       const { message, imageUrl } = req.body;
       const userId = req.session.userId!;
       const threadId = req.params.threadId;
@@ -7434,6 +7821,9 @@ export async function registerRoutes(app: Express): Promise<Server> {
   // Get group participants with user details
   app.get("/api/threads/:threadId/participants", requireAuth, async (req, res) => {
     try {
+      if (!(await canAccessThread(await storage.getMessageThread(req.params.threadId), req.session.userId))) {
+        return res.status(req.session.userId ? 403 : 401).json({ error: "Not your conversation" });
+      }
       const threadId = req.params.threadId;
       const userId = req.session.userId!;
 
