@@ -1,106 +1,81 @@
-# 🏆 TournamentV3
+# TENTEN Marketplace
 
-A competitive gaming tournament platform for organizing, managing, and participating in esports tournaments.
+A platform for running gaming tournaments inside Discord-style community servers: brackets, leagues, registration and match chat in one place.
 
-## ✨ Features
+**Live:** https://tenten-nine.vercel.app
 
-- **Servers** - Create community servers to host tournaments (Discord-style)
-- **Tournaments** - Single elimination, round robin, and swiss brackets
-- **Live Matches** - Real-time score tracking and result submission
-- **User Profiles** - Achievements, stats, and friend system
-- **Messaging** - Direct messages between players
-- **Admin Panel** - Full tournament and server management
+No account needed to look around: press **"Just browse"** on the login page to explore tournaments, servers and matches as a guest. You only need to sign up to register, post or organize.
 
-## 🛠️ Tech Stack
+## What it is
 
-### Frontend
-| Tech | Purpose |
-|------|---------|
-| React 18 | UI Framework |
-| TypeScript | Type Safety |
-| Vite | Build Tool |
-| Tailwind CSS | Styling |
-| Shadcn/UI | Components |
-| TanStack Query | Data Fetching |
+TENTEN Marketplace lets organizers create a community server, set up tournaments in it and take registrations from teams or solo players through their own sign-up forms. The platform builds the knockout bracket or league table, gives every match its own page and chat, and records results and standings. Around that sit profiles, teams, notifications and awards for players.
 
-### Backend
-| Tech | Purpose |
-|------|---------|
-| Node.js + Express | API Server |
-| Drizzle ORM | Database ORM |
-| PostgreSQL (Neon) | Database |
-| bcrypt | Auth |
+## Key features
 
-### Infrastructure
-| Tech | Purpose |
-|------|---------|
-| Vercel | Hosting |
-| Neon | Serverless DB |
+- **Guest browsing** – "Just browse" opens the whole site read-only; anything that needs an account (registering, posting, joining) asks you to log in or sign up and brings you back to the same page.
+- **Community servers** – Discord-style servers with channel categories, channels, roles, invites, bans, members-only private channels and a tournament dashboard channel.
+- **Knockouts and leagues** – K.O. elimination brackets and league / round-robin tables, with bracket and league restarts for organizers.
+- **Registration** – team or solo registration through custom multi-step sign-up forms (text, dropdown and yes/no fields), a "Rules & Extra Info" section, closing and reopening sign-up, and removing or restoring registrations.
+- **Match pages** – each match has its own chat, score submission, participant result reporting and winner confirmation, feeding the bracket and standings.
+- **Players and teams** – user and team profiles, team members, notifications and achievements awarded by organizers.
+- **Security and moderation** – every write needs a login and is checked against ownership or staff/admin permissions; public user data is scrubbed of emails and credentials; rate limiting on API routes, support tickets and an admin panel.
 
-## 📁 Structure
+## Tech stack
 
+- **Frontend:** React 18, TypeScript, Vite, Tailwind CSS, shadcn/ui (Radix UI), TanStack Query, wouter, React Hook Form, Zod
+- **Backend:** Node.js, Express, TypeScript, express-session with Postgres-backed sessions (`connect-pg-simple`), bcrypt, express-rate-limit
+- **Database:** PostgreSQL on Neon, Drizzle ORM and Drizzle Kit
+- **Email, files and analytics:** Resend (verification and password-reset email), Vercel Blob (image uploads), Mixpanel (product analytics)
+- **Payments:** none
+- **Hosting:** Vercel
+
+## Architecture
+
+- **Frontend** – a React single-page app in `client/`, built by Vite. Data is fetched with TanStack Query; match chat and dashboards refresh by polling.
+- **Backend** – an Express API in `server/`: `routes.ts` holds the API routes, `authz.ts` and `match-access.ts` the permission checks (owner, staff, admin), `storage.ts` the data access, `bracket-generator.ts` the brackets and leagues and `email.ts` the email. On Vercel, `api/index.ts` wraps the same Express app as a serverless function, and `vercel.json` sends `/api/*` to it and everything else to the SPA.
+- **Database** – Neon Postgres; the schema (servers, channels, tournaments, teams, matches, registrations, notifications, users, achievements and more) is defined once in `shared/schema.ts` and shared by the client and server.
+- **Payments** – none.
+- **Hosting** – Vercel for both the static front end and the API function.
+
+```mermaid
+flowchart LR
+  U[Browser<br/>React SPA] -->|/api/*| F[Vercel function<br/>Express API]
+  F --> DB[(Neon Postgres<br/>Drizzle ORM)]
+  F --> B[Vercel Blob<br/>images]
+  F --> R[Resend<br/>email]
+  U --> M[Mixpanel<br/>analytics]
+  V[Vercel CDN] -->|static files| U
 ```
-├── client/          # React frontend
-├── server/          # Express API
-├── shared/          # Shared types & schema
-├── k6-tests/        # Load testing
-└── migrations/      # DB migrations
-```
 
-## 🚀 Quick Start
+The `mobile/` folder contains separate React Native (Expo) feature modules; it is not part of the web deploy.
+
+## My role
+
+I designed, product-managed and built this, and I own the product, design and architecture decisions.
+
+## Run locally
+
+Requirements: Node.js and a PostgreSQL database (for example a free Neon database).
 
 ```bash
-# Install dependencies
 npm install
-
-# Set environment variables
-cp .env.example .env
-# Edit .env with your DATABASE_URL and SESSION_SECRET
-
-# Run database migrations
-npm run db:push
-
-# Start development server
-npm run dev
+cp .env.example .env   # then fill in your own values
+npm run db:push        # create the tables with Drizzle Kit
+npm run dev            # starts the API and the Vite dev server on http://localhost:8080
 ```
 
-## 🔐 Environment Variables
-
-```env
-DATABASE_URL=postgresql://...      # Neon connection string
-SESSION_SECRET=your-secret-key     # Session encryption
-SKIP_EMAIL_VERIFICATION=true       # Dev mode: skip email
-```
-
-## 📦 Scripts
-
-| Command | Description |
-|---------|-------------|
-| `npm run dev` | Start dev server |
-| `npm run build` | Build for production |
-| `npm run db:push` | Push schema to database |
-| `npm run db:studio` | Open Drizzle Studio |
-
-## 🧪 Load Testing
-
-Uses k6 for performance testing:
+Other scripts:
 
 ```bash
-# Run auth flow smoke test
-k6 run k6-tests/scripts/auth-flow.js
-
-# Run full load test (500 VUs)
-k6 run k6-tests/scenarios/load-test.js
+npm run build          # build the client (Vite) and the server (esbuild) into dist/
+npm start              # run the production build
+npm run check          # TypeScript type check
 ```
 
-## 🌐 Deployment
+Environment variables (names only; see `.env.example`):
 
-Deployed on Vercel with Neon PostgreSQL. Push to `main` triggers auto-deploy.
+`DATABASE_URL`, `SESSION_SECRET`, `RESEND_API_KEY`, `RESEND_FROM_EMAIL`, `BLOB_READ_WRITE_TOKEN`, `VITE_MIXPANEL_TOKEN`, `SKIP_EMAIL_VERIFICATION` (set to `true` to skip email verification locally), `PORT`
 
-```bash
-git push origin main
-```
+## License
 
-## 📄 License
-
-MIT
+MIT – see [LICENSE](LICENSE).

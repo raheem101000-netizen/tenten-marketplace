@@ -4,3 +4,20 @@ dist
 server/public
 vite.config.ts.*
 *.tar.gz
+
+# Local environment and secrets
+.env
+.env.*
+!.env.example
+cookies.txt
+*.pem
+*.key
+
+# User uploads and local assets
+uploads/
+attached_assets/
+
+# Local tool state
+.planning/
+.memory/
+.vercel
